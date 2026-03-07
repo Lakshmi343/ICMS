@@ -1,0 +1,23 @@
+[
+  {
+    "name": "Computer science",
+    "id": "69844ea7aba73808a5117237",
+    "count": 2,
+    "teachers": [
+      "Teachers",
+      "teacherCS"
+    ]
+  },
+  {
+    "name": "Commerce",
+    "id": "698482b7c423741f1543d0af",
+    "count": 0,
+    "teachers": []
+  },
+  {
+    "name": "Test Department",
+    "id": "6989943f18b597d927921311",
+    "count": 0,
+    "teachers": []
+  }
+]

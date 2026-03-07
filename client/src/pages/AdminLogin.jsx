@@ -1,0 +1,129 @@
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Lock, Mail, AlertCircle, Shield } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+
+const AdminLogin = () => {
+  const navigate = useNavigate();
+  const { adminLogin, isLoading, error, clearError } = useAuth();
+  const [formData, setFormData] = useState({
+    email: '',
+    password: ''
+  });
+
+  const handleChange = (e) => {
+    setFormData({
+      ...formData,
+      [e.target.name]: e.target.value
+    });
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    clearError();
+
+    try {
+      await adminLogin({
+        email: formData.email,
+        password: formData.password
+      });
+      navigate('/admin/dashboard');
+    } catch (err) {
+      // Error is handled by AuthContext
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-red-50 to-pink-100 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-xl p-8 max-w-md w-full">
+        <div className="text-center mb-8">
+          <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <Shield className="w-10 h-10 text-red-600" />
+          </div>
+          <h1 className="text-3xl font-bold text-gray-800 mb-2">Admin Login</h1>
+          <p className="text-gray-600">Administrator access only</p>
+        </div>
+
+        {error && (
+          <div className="p-3 rounded-lg bg-red-50 border border-red-200 flex items-center space-x-2 mb-6">
+            <AlertCircle size={16} className="text-red-500 flex-shrink-0" />
+            <span className="text-sm text-red-700">{error}</span>
+          </div>
+        )}
+
+        <form className="space-y-5" onSubmit={handleSubmit}>
+          <div className="space-y-1">
+            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">Email Address</label>
+            <div className="relative">
+              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+              <input
+                type="email"
+                name="email"
+                value={formData.email}
+                onChange={handleChange}
+                placeholder="admin@icms.com"
+                className="input-field pl-10"
+                required
+                disabled={isLoading}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex justify-between items-center ml-1">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Password</label>
+              <a href="#" className="text-xs font-semibold text-primary-600 hover:text-primary-700">Forgot Password?</a>
+            </div>
+            <div className="relative">
+              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+              <input
+                type="password"
+                name="password"
+                value={formData.password}
+                onChange={handleChange}
+                placeholder="••••••••"
+                className="input-field pl-10"
+                required
+                disabled={isLoading}
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={isLoading}
+            className="w-full py-3 rounded-xl font-bold text-white shadow-lg transition-all duration-300 hover:scale-[1.02] active:scale-[0.98] mt-4 disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100"
+            style={{ backgroundColor: '#DC2626' }}
+          >
+            {isLoading ? 'Signing In...' : 'Sign In as Admin'}
+          </button>
+        </form>
+
+        <div className="mt-6 text-center">
+          <p className="text-xs text-gray-500 mb-2">
+            Administrator Access
+          </p>
+          <div className="space-y-1">
+            <p className="text-xs text-gray-400">
+              Looking for user login? <a href="/login" className="text-blue-600 hover:text-blue-700">User Login</a>
+            </p>
+            <p className="text-xs text-gray-400">
+              First time? <a href="/setup" className="text-blue-600 hover:text-blue-700">Setup System</a>
+            </p>
+          </div>
+        </div>
+
+        {/* Demo Credentials */}
+        <div className="mt-6 p-4 bg-gray-50 rounded-lg">
+          <p className="text-xs font-semibold text-gray-700 mb-2">Admin Credentials:</p>
+          <div className="space-y-1 text-xs text-gray-600">
+            <p><strong>Email:</strong> admin@icms.com</p>
+            <p><strong>Password:</strong> admin123</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default AdminLogin;

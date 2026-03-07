@@ -1,0 +1,132 @@
+import React from 'react';
+import {
+    Users,
+    Briefcase,
+    Building,
+    CheckCircle,
+    TrendingUp,
+    Calendar,
+    Megaphone
+} from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import ApiService from '../../services/api';
+
+const PlacementDashboard = () => {
+    const { token } = useAuth();
+    const [announcements, setAnnouncements] = React.useState([]);
+
+    React.useEffect(() => {
+        const fetchAnnouncements = async () => {
+            try {
+                const response = await ApiService.get('/hostel/announcements');
+                setAnnouncements(response.data || []);
+            } catch (error) {
+                console.error('Failed to fetch announcements:', error);
+            }
+        };
+        fetchAnnouncements();
+    }, []);
+
+    const stats = [
+        { title: 'Total Placed', value: '185', icon: CheckCircle, color: 'green', subtext: '85% placement rate' },
+        { title: 'Active Jobs', value: '12', icon: Briefcase, color: 'blue', subtext: '3 new today' },
+        { title: 'Companies', value: '45', icon: Building, color: 'purple', subtext: 'Partnered' },
+        { title: 'Eligible Students', value: '215', icon: Users, color: 'orange', subtext: 'Final Year' },
+    ];
+
+    return (
+        <div className="space-y-8">
+            {/* Welcome Section */}
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 p-8 text-white shadow-lg">
+                <div className="relative z-10">
+                    <h1 className="text-3xl font-bold mb-2">Placement Cell Overview</h1>
+                    <p className="text-emerald-100 text-lg">Managing recruitment drives and student careers</p>
+                </div>
+            </div>
+
+            {/* Stats Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                {stats.map((stat, index) => {
+                    const Icon = stat.icon;
+                    const colors = {
+                        green: 'bg-green-50 text-green-600',
+                        blue: 'bg-blue-50 text-blue-600',
+                        purple: 'bg-purple-50 text-purple-600',
+                        orange: 'bg-orange-50 text-orange-600',
+                    };
+
+                    return (
+                        <div key={index} className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+                            <div className="flex justify-between items-start mb-4">
+                                <div className={`p-3 rounded-xl ${colors[stat.color]}`}>
+                                    <Icon className="w-6 h-6" />
+                                </div>
+                            </div>
+                            <div>
+                                <h3 className="text-2xl font-bold text-gray-900 mb-1">{stat.value}</h3>
+                                <p className="text-gray-500 text-sm font-medium">{stat.title}</p>
+                                <p className="text-xs text-gray-400 mt-2">{stat.subtext}</p>
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                    <h2 className="text-lg font-bold text-gray-900 mb-6">Upcoming Drives</h2>
+                    <div className="space-y-4">
+                        <div className="bg-gray-50 p-4 rounded-xl flex justify-between items-center">
+                            <div>
+                                <h4 className="font-bold">Google India</h4>
+                                <p className="text-sm text-gray-600">Software Engineer • 18 LPA</p>
+                            </div>
+                            <div className="text-right">
+                                <div className="text-sm font-bold text-indigo-600">Feb 20</div>
+                                <div className="text-xs text-gray-500">10:00 AM</div>
+                            </div>
+                        </div>
+                        <div className="bg-gray-50 p-4 rounded-xl flex justify-between items-center">
+                            <div>
+                                <h4 className="font-bold">TCS Digital</h4>
+                                <p className="text-sm text-gray-600">System Analyst • 7 LPA</p>
+                            </div>
+                            <div className="text-right">
+                                <div className="text-sm font-bold text-indigo-600">Feb 22</div>
+                                <div className="text-xs text-gray-500">09:00 AM</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Announcements Widget */}
+                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col h-full lg:col-span-1 mt-8 lg:mt-0">
+                    <div className="flex items-center justify-between mb-6">
+                        <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                            <Megaphone size={20} className="text-orange-500" />
+                            Platform Announcements
+                        </h2>
+                    </div>
+                    <div className="flex flex-col gap-4">
+                        {announcements.length > 0 ? announcements.slice(0, 3).map((ann, index) => (
+                            <div key={index} className="p-4 rounded-lg bg-orange-50/50 border border-orange-100">
+                                <div className="flex justify-between items-start">
+                                    <h4 className="text-sm font-semibold text-gray-800 line-clamp-1">{ann.title}</h4>
+                                    <span className="text-xs text-gray-400 whitespace-nowrap ml-2">{new Date(ann.createdAt).toLocaleDateString()}</span>
+                                </div>
+                                <p className="text-xs text-gray-600 mt-1 line-clamp-2">{ann.message}</p>
+                            </div>
+                        )) : (
+                            <div className="flex flex-col items-center justify-center p-8 text-gray-400 text-sm border-2 border-dashed border-gray-100 rounded-xl h-full">
+                                <Megaphone size={24} className="mb-2 opacity-50 text-orange-400" />
+                                No active announcements running
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+export default PlacementDashboard;
