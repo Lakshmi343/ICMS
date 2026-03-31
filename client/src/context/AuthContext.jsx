@@ -76,28 +76,44 @@ const authReducer = (state, action) => {
 export const AuthProvider = ({ children }) => {
   const [state, dispatch] = useReducer(authReducer, initialState);
 
-  // Load user from token on app start
-  useEffect(() => {
-    const loadUser = async () => {
-      const token = localStorage.getItem('token');
-      if (token) {
-        try {
-          const response = await ApiService.getCurrentUser(token);
-          dispatch({
-            type: 'LOAD_USER_SUCCESS',
-            payload: response.user,
-          });
-        } catch (error) {
-          localStorage.removeItem('token');
-          dispatch({ type: 'LOAD_USER_FAILURE' });
-        }
-      } else {
+  const loadUser = async () => {
+    const token = localStorage.getItem('token');
+    if (token) {
+      try {
+        const response = await ApiService.getCurrentUser(token);
+        dispatch({
+          type: 'LOAD_USER_SUCCESS',
+          payload: response.user,
+        });
+      } catch (error) {
+        localStorage.removeItem('token');
         dispatch({ type: 'LOAD_USER_FAILURE' });
       }
-    };
+    } else {
+      dispatch({ type: 'LOAD_USER_FAILURE' });
+    }
+  };
 
+  // Load user from token on app start
+  useEffect(() => {
     loadUser();
   }, []);
+
+  const refreshUser = async () => {
+    const token = localStorage.getItem('token');
+    if (token) {
+      try {
+        const response = await ApiService.getCurrentUser(token);
+        dispatch({
+          type: 'LOAD_USER_SUCCESS',
+          payload: response.user,
+        });
+        return response.user;
+      } catch (error) {
+        console.error('Failed to refresh user:', error);
+      }
+    }
+  };
 
   const adminLogin = async (credentials) => {
     try {
@@ -196,6 +212,7 @@ export const AuthProvider = ({ children }) => {
     userLogin,
     logout,
     clearError,
+    refreshUser,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

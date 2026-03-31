@@ -10,7 +10,15 @@ const Course = require('../models/Course');
 
 const createAssignment = async (req, res) => {
     try {
-        const { title, description, subject, department, course, year, semester, dueDate, maxMarks, targetStudents } = req.body;
+        const { title, description, subject, year, semester, dueDate, maxMarks, targetStudents } = req.body;
+        let department = req.body.department;
+        let course = req.body.course;
+
+        // If user is Teacher/HOD, override with their assigned department/course
+        if (req.user.role === 'Teacher' || req.user.role === 'HOD') {
+            department = req.user.department?._id || req.user.department;
+            course = req.user.course?._id || req.user.course;
+        }
 
         if (!title || !subject || !department || !course || !year || !semester || !dueDate || !maxMarks) {
             return res.status(400).json({ success: false, message: 'All required fields must be provided' });
@@ -70,7 +78,14 @@ const createAssignment = async (req, res) => {
 // @route   GET /api/teacher/assignments
 const getTeacherAssignments = async (req, res) => {
     try {
-        const { department, course, year, semester } = req.query;
+        let { department, course, year, semester } = req.query;
+
+        // If user is Teacher/HOD, override with their assigned department/course
+        if (req.user.role === 'Teacher' || req.user.role === 'HOD') {
+            department = req.user.department?._id || req.user.department;
+            course = req.user.course?._id || req.user.course;
+        }
+
         const filter = { createdBy: req.user._id };
 
         if (department) filter.department = department;
@@ -173,6 +188,44 @@ const gradeSubmission = async (req, res) => {
     }
 };
 
+// @desc    Teacher manually submits an assignment for a student
+// @route   POST /api/teacher/assignments/:id/submit/:studentId
+const teacherSubmitForStudent = async (req, res) => {
+    try {
+        const { note } = req.body;
+        const assignment = await Assignment.findById(req.params.id);
+        if (!assignment) return res.status(404).json({ success: false, message: 'Assignment not found' });
+
+        const submission = assignment.submissions.find(
+            s => s.student.toString() === req.params.studentId
+        );
+
+        if (!submission) {
+            // Add new submission if not exists
+            const isLate = new Date() > new Date(assignment.dueDate);
+            assignment.submissions.push({
+                student: req.params.studentId,
+                status: isLate ? 'Late' : 'Submitted',
+                submittedAt: new Date(),
+                feedback: note || 'Manually submitted by teacher'
+            });
+        } else {
+            const isLate = new Date() > new Date(assignment.dueDate);
+            submission.status = isLate ? 'Late' : 'Submitted';
+            submission.submittedAt = new Date();
+            submission.feedback = note || 'Manually submitted by teacher';
+        }
+
+        await assignment.save();
+        await assignment.populate('submissions.student', 'name email');
+
+        res.json({ success: true, message: 'Assignment marked as submitted', data: assignment });
+    } catch (error) {
+        console.error('Teacher submit error:', error);
+        res.status(500).json({ success: false, message: 'Server error', error: error.message });
+    }
+};
+
 // ===================== STUDENT-FACING ASSIGNMENT CONTROLLERS =====================
 
 // @desc    Get assignments for a student (matches their class)
@@ -226,6 +279,16 @@ const getStudentAssignmentDetail = async (req, res) => {
             .populate('createdBy', 'name email');
 
         if (!assignment) return res.status(404).json({ success: false, message: 'Assignment not found' });
+
+        // Check authorization if it's a targeted assignment
+        if (assignment.targetStudents && assignment.targetStudents.length > 0) {
+            const isTargeted = assignment.targetStudents.some(
+                sid => sid.toString() === req.user._id.toString()
+            );
+            if (!isTargeted) {
+                return res.status(403).json({ success: false, message: 'You are not authorized to view this assignment' });
+            }
+        }
 
         const aObj = assignment.toObject();
         const mySubmission = aObj.submissions.find(
@@ -330,12 +393,12 @@ const getStudentAttendance = async (req, res) => {
 
         const subjectSummary = Object.values(subjectMap).map(s => ({
             ...s,
-            attendancePercentage: s.total > 0 ? Math.round((s.present / s.total) * 100) : 0
+            attendancePercentage: s.total > 0 ? Math.round(((s.present + s.late) / s.total) * 100) : 0
         }));
 
         const overall = subjectSummary.reduce((acc, s) => {
             acc.total += s.total;
-            acc.present += s.present;
+            acc.present += (s.present + s.late);
             return acc;
         }, { total: 0, present: 0 });
 
@@ -391,7 +454,15 @@ const getStudentNotifications = async (req, res) => {
 // @route   POST /api/teacher/attendance
 const markAttendance = async (req, res) => {
     try {
-        const { date, subject, department, course, year, semester, records } = req.body;
+        const { date, subject, year, semester, records } = req.body;
+        let department = req.body.department;
+        let course = req.body.course;
+
+        // If user is Teacher/HOD, override with their assigned department/course
+        if (req.user.role === 'Teacher' || req.user.role === 'HOD') {
+            department = req.user.department?._id || req.user.department;
+            course = req.user.course?._id || req.user.course;
+        }
 
         if (!date || !subject || !department || !course || !year || !semester || !records) {
             return res.status(400).json({ success: false, message: 'All fields are required' });
@@ -447,7 +518,14 @@ const markAttendance = async (req, res) => {
 // @route   GET /api/teacher/attendance
 const getAttendanceRecords = async (req, res) => {
     try {
-        const { department, course, year, semester, startDate, endDate } = req.query;
+        let { department, course, year, semester, startDate, endDate } = req.query;
+
+        // If user is Teacher/HOD, override with their assigned department/course
+        if (req.user.role === 'Teacher' || req.user.role === 'HOD') {
+            department = req.user.department?._id || req.user.department;
+            course = req.user.course?._id || req.user.course;
+        }
+
         const filter = { markedBy: req.user._id };
 
         if (department) filter.department = department;
@@ -476,16 +554,64 @@ const getAttendanceRecords = async (req, res) => {
 // @route   GET /api/teacher/class-students
 const getClassStudents = async (req, res) => {
     try {
-        const { department, course, year, semester } = req.query;
-        const filter = { role: 'Student', status: 'Active' };
+        const { year, semester } = req.query;
+        let department = req.query.department;
+        let course = req.query.course;
 
-        if (department) filter.department = department;
+        // STRICT COURSE FILTERING FOR TEACHERS
+        if (req.user.role === 'Teacher' || req.user.role === 'HOD') {
+            department = req.user.department?._id || req.user.department;
+            
+            // Collect all allowed course IDs as strings
+            const allowedCourses = [];
+            if (req.user.course) {
+                const profileCid = req.user.course?._id || req.user.course;
+                if (profileCid) allowedCourses.push(profileCid.toString());
+            }
+            if (req.user.subjects && req.user.subjects.length > 0) {
+                req.user.subjects.forEach(sub => {
+                    const cid = sub.course?._id || sub.course;
+                    if (cid && !allowedCourses.includes(cid.toString())) {
+                        allowedCourses.push(cid.toString());
+                    }
+                });
+            }
+
+            // If a specific course was requested in the query, check if it's allowed
+            if (req.query.course) {
+                const requestedCourseStr = req.query.course.toString();
+                if (!allowedCourses.includes(requestedCourseStr)) {
+                    return res.json({ success: true, data: [], message: 'Access denied: You are not assigned to this course.' });
+                }
+                course = req.query.course;
+            } else if (allowedCourses.length > 0) {
+                // If no specific course requested, limit to ALL allowed courses
+                course = { $in: allowedCourses };
+            } else {
+                // No courses assigned at all -> No students visible
+                return res.json({ success: true, data: [], message: 'No courses assigned to your profile.' });
+            }
+        }
+
+        if (!department) {
+            return res.status(400).json({ success: false, message: 'Department is required' });
+        }
+
+        const filter = { role: 'Student', status: 'Active', department };
+
         if (course) filter.course = course;
         if (year) filter.year = parseInt(year);
-        if (semester) filter.semester = semester.toString();
+        if (semester) {
+            const semNum = semester.replace(/[^0-9]/g, '');
+            if (semNum) {
+                filter.semester = { $regex: new RegExp(`^(${semNum}|Semester ${semNum}|${semNum} Semester)$`, 'i') };
+            } else {
+                filter.semester = semester.toString();
+            }
+        }
 
         const students = await User.find(filter)
-            .select('name email year semester')
+            .select('name email rollNumber studentId year semester')
             .populate('department', 'name')
             .populate('course', 'name code')
             .sort({ name: 1 });
@@ -551,7 +677,18 @@ const enterInternalMarks = async (req, res) => {
 // @route   POST /api/teacher/notifications
 const sendNotification = async (req, res) => {
     try {
-        const { title, message, targetType, department, course, year, semester, targetStudents, priority } = req.body;
+        let { title, message, targetType, department, course, year, semester, targetStudents, priority } = req.body;
+
+        // If user is Teacher/HOD, override with their assigned department/course
+        if (req.user.role === 'Teacher' || req.user.role === 'HOD') {
+            department = req.user.department?._id || req.user.department;
+            course = req.user.course?._id || req.user.course;
+
+            // Restrict targetType: 'All' is for Admin/Higher only
+            if (targetType === 'All') {
+                targetType = 'Course'; // Default to their course if they try 'All'
+            }
+        }
 
         if (!title || !message) {
             return res.status(400).json({ success: false, message: 'Title and message are required' });
@@ -868,15 +1005,62 @@ const getStudentAttendanceSummary = async (req, res) => {
 const getTeacherStudentStats = async (req, res) => {
     try {
         const teacherId = req.user._id;
-        const departmentId = typeof req.user.department === 'object' ? req.user.department._id : req.user.department;
+        const { year, semester, course: queryCourse } = req.query;
+        let departmentId = req.user.department?._id || req.user.department;
+        
+        // Collect all allowed courses as strings
+        const allowedCourses = [];
+        if (req.user.course) {
+            const profileCid = req.user.course?._id || req.user.course;
+            if (profileCid) allowedCourses.push(profileCid.toString());
+        }
+        if (req.user.subjects && req.user.subjects.length > 0) {
+            req.user.subjects.forEach(sub => {
+                // Ensure we ONLY take the course ID, as a string
+                const cid = sub.course?._id || sub.course;
+                if (cid && !allowedCourses.includes(cid.toString())) {
+                    allowedCourses.push(cid.toString());
+                }
+            });
+        }
 
-        // 1. Get all students in the department
-        const students = await User.find({
+        // If no courses assigned to this teacher, they can see NO students
+        if (allowedCourses.length === 0) {
+            return res.json({ success: true, data: [], message: 'No courses assigned to your profile.' });
+        }
+
+        const filter = {
             role: 'Student',
             department: departmentId
-        })
+        };
+
+        // Enforce course filtering strictly
+        if (queryCourse) {
+            if (!allowedCourses.includes(queryCourse.toString())) {
+                return res.json({ success: true, data: [], message: 'Access denied: You are not assigned to this course.' });
+            }
+            filter.course = queryCourse;
+        } else {
+            filter.course = { $in: allowedCourses };
+        }
+
+
+        if (year) {
+            filter.year = parseInt(year);
+        }
+
+        if (semester) {
+            const semNum = semester.replace(/[^0-9]/g, '');
+            if (semNum) {
+                filter.semester = { $regex: new RegExp(`^(${semNum}|Semester ${semNum}|${semNum} Semester)$`, 'i') };
+            } else {
+                filter.semester = semester.toString();
+            }
+        }
+
+        const students = await User.find(filter)
             .select('name email rollNumber studentId profileVerificationStatus status course year semester phone address')
-            .populate('course', 'name')
+            .populate('course', 'name code')
             .lean();
 
         // 2. Get attendance sessions marked by this teacher
@@ -966,5 +1150,6 @@ module.exports = {
     // Notifications (student-facing)
     getStudentNotifications,
     // Analytics
-    getTeacherAnalytics
+    getTeacherAnalytics,
+    teacherSubmitForStudent
 };

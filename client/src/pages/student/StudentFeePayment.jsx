@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 
 const StudentFeePayment = () => {
-    const { user, token } = useAuth();
+    const { user, token, refreshUser } = useAuth();
     const [feePayments, setFeePayments] = useState([]);
     const [studentInfo, setStudentInfo] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -51,6 +51,104 @@ const StudentFeePayment = () => {
             setMessage({ type: 'error', text: error.message });
         } finally {
             setLoading(false);
+        }
+    };
+
+    const loadRazorpayScript = () => {
+        return new Promise((resolve) => {
+            const script = document.createElement('script');
+            script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+            script.onload = () => resolve(true);
+            script.onerror = () => resolve(false);
+            document.body.appendChild(script);
+        });
+    };
+
+    const handlePayment = async (payment) => {
+        try {
+            setMessage({ type: '', text: '' });
+            const amount = payment.balanceAmount;
+
+            const scriptLoaded = await loadRazorpayScript();
+            if (!scriptLoaded) {
+                setMessage({ type: 'error', text: 'Failed to load payment gateway. Please check your internet connection.' });
+                return;
+            }
+
+            // Create Order
+            const orderRes = await ApiService.post('/fee/create-order', {
+                feePaymentId: payment._id,
+                amount
+            }, token);
+
+            if (!orderRes.success) {
+                setMessage({ type: 'error', text: orderRes.message || 'Failed to initialize payment.' });
+                return;
+            }
+
+            const options = {
+                key: 'rzp_test_SSyqrcQxKnEy2z', // Use the correct test key directly
+                amount: orderRes.order.amount,
+                currency: "INR",
+                name: "ICMS Fee Payment",
+                description: `Fee payment for ${payment.feeStructure?.name}`,
+                order_id: orderRes.order.id,
+                handler: async function (response) {
+                    try {
+                        console.log('Sending verification to backend:', {
+                            feePaymentId: payment._id,
+                            amount,
+                            razorpay_payment_id: response.razorpay_payment_id,
+                            razorpay_order_id: response.razorpay_order_id,
+                        });
+                        
+                        // Verify and record payment
+                        const verifyRes = await ApiService.post('/fee/pay-online', {
+                            feePaymentId: payment._id,
+                            amount,
+                            razorpay_payment_id: response.razorpay_payment_id,
+                            razorpay_order_id: response.razorpay_order_id,
+                            razorpay_signature: response.razorpay_signature,
+                        }, token);
+
+                        if (verifyRes.success) {
+                            setMessage({ type: 'success', text: 'Payment successful!' });
+                            fetchMyFees(); // Refresh data
+                            await refreshUser();
+                        } else {
+                            const errorMsg = verifyRes.message || 'Payment verification failed.';
+                            console.error('Verification failed:', verifyRes);
+                            setMessage({ type: 'error', text: `${errorMsg} Please contact admin if amount was deducted.` });
+                        }
+                    } catch (err) {
+                        console.error('Payment verification error:', err);
+                        setMessage({ type: 'error', text: 'Payment verification failed.' });
+                    }
+                },
+                prefill: {
+                    name: user?.name,
+                    email: user?.email,
+                    contact: user?.phone || '',
+                },
+                theme: {
+                    color: "#2563EB", // blue-600
+                },
+                modal: {
+                    ondismiss: function() {
+                        setMessage({ type: 'info', text: 'Payment cancelled' });
+                    }
+                }
+            };
+
+            const rzp1 = new window.Razorpay(options);
+            rzp1.on('payment.failed', function (response){
+                setMessage({ type: 'error', text: response.error.description });
+            });
+            rzp1.open();
+
+        } catch (error) {
+            console.error('Payment error:', error);
+            setMessage({ type: 'error', text: error.message || 'An error occurred during payment.' });
         }
     };
 
@@ -368,8 +466,10 @@ const StudentFeePayment = () => {
                             )}
 
                             {(payment.balanceAmount || 0) > 0 && (
-                                <div className="border-t pt-4 mt-4">
-                                    <button className="bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 transition-colors">
+                                <div className="border-t pt-4 mt-4 flex justify-end">
+                                    <button 
+                                        onClick={() => handlePayment(payment)}
+                                        className="bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 transition-colors font-medium shadow-sm">
                                         Pay Now
                                     </button>
                                 </div>

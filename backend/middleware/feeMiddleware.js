@@ -9,22 +9,19 @@ const feeStatusCheck = async (req, res, next) => {
             return next();
         }
 
-        // Get current academic year and semester
-        const currentAcademicYear = new Date().getFullYear() + '-' + (new Date().getFullYear() + 1);
-        const currentSemester = new Date().getMonth() < 6 ? '1' : '2';
-
-        // Check if student has any overdue fees
-        const overduePayments = await FeePayment.find({
+        // Check if student has any pending fees (balance > 0) that are still from active structures
+        const allPendingFees = await FeePayment.find({
             student: req.user._id,
-            academicYear: currentAcademicYear,
-            semester: currentSemester,
-            paymentStatus: 'overdue'
-        });
+            isActive: true,
+            balanceAmount: { $gt: 0 }
+        }).populate('feeStructure');
+
+        const activePending = allPendingFees.filter(fp => fp.feeStructure && fp.feeStructure.isActive !== false);
 
         // Check if student's services are restricted
         const student = await User.findById(req.user._id);
-        
-        if (student.servicesRestricted || overduePayments.length > 0) {
+
+        if (student.servicesRestricted || activePending.length > 0) {
             return res.status(403).json({
                 success: false,
                 message: 'Access restricted due to fee payment issues',
@@ -50,27 +47,24 @@ const feeStatusCheckWithGrace = async (req, res, next) => {
             return next();
         }
 
-        // Get current academic year and semester
-        const currentAcademicYear = new Date().getFullYear() + '-' + (new Date().getFullYear() + 1);
-        const currentSemester = new Date().getMonth() < 6 ? '1' : '2';
-
         // Check if student has any overdue fees beyond grace period
         const gracePeriodDays = 7; // 7 days grace period
         const gracePeriodEnd = new Date();
         gracePeriodEnd.setDate(gracePeriodEnd.getDate() - gracePeriodDays);
 
-        const overduePayments = await FeePayment.find({
+        // Same strict check for pending fees (balance > 0)
+        const allPendingFees = await FeePayment.find({
             student: req.user._id,
-            academicYear: currentAcademicYear,
-            semester: currentSemester,
-            paymentStatus: 'overdue',
-            dueDate: { $lt: gracePeriodEnd }
-        });
+            isActive: true,
+            balanceAmount: { $gt: 0 }
+        }).populate('feeStructure');
+
+        const activePending = allPendingFees.filter(fp => fp.feeStructure && fp.feeStructure.isActive !== false);
 
         // Check if student's services are restricted
         const student = await User.findById(req.user._id);
-        
-        if (student.servicesRestricted || overduePayments.length > 0) {
+
+        if (student.servicesRestricted || activePending.length > 0) {
             return res.status(403).json({
                 success: false,
                 message: 'Access restricted due to fee payment issues',

@@ -144,7 +144,9 @@ feePaymentSchema.pre('save', function (next) {
 });
 
 // Indexes for efficient querying
-feePaymentSchema.index({ student: 1, academicYear: 1, semester: 1 });
+// Unique per student + fee structure (allows multiple fee structures in same semester)
+feePaymentSchema.index({ student: 1, feeStructure: 1 }, { unique: true });
+feePaymentSchema.index({ student: 1, academicYear: 1, semester: 1 }); // For dashboard queries
 feePaymentSchema.index({ paymentStatus: 1 });
 feePaymentSchema.index({ dueDate: 1 });
 feePaymentSchema.index({ feeStructure: 1 });

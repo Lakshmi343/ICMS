@@ -15,7 +15,10 @@ import {
     ClipboardList,
     BarChart2,
     PenLine,
-    Target
+    Target,
+    Clock,
+    CreditCard,
+    Megaphone
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -32,15 +35,18 @@ const TeacherLayout = () => {
 
     const navItems = [
         { path: '/teacher/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+        { path: '/teacher/announcements', icon: Megaphone, label: 'Announcements' },
         { path: '/teacher/study-notes', icon: BookOpen, label: 'Study Notes' },
         { path: '/teacher/assignments', icon: FileText, label: 'Assignments' },
         { path: '/teacher/attendance', icon: ClipboardList, label: 'Attendance' },
         { path: '/teacher/internal-marks', icon: Target, label: 'Internal Marks' },
+        { path: '/teacher/semester-registrations', icon: Users, label: 'Semester Registration' },
         { path: '/teacher/evaluation', icon: PenLine, label: 'Evaluation' },
         { path: '/teacher/students', icon: Users, label: 'Students' },
-        { path: '/teacher/notifications', icon: Bell, label: 'Notifications' },
         { path: '/teacher/analytics', icon: BarChart2, label: 'Analytics' },
         { path: '/teacher/leave-requests', icon: Calendar, label: 'Leave Requests' },
+        { path: '/teacher/tasks', icon: Clock, label: 'HOD Tasks' },
+        { path: '/teacher/fee-reports', icon: CreditCard, label: 'Fee Reports' },
     ];
 
     return (

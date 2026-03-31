@@ -12,12 +12,26 @@ const uploadNote = async (req, res) => {
             return res.status(400).json({ success: false, message: 'No file uploaded' });
         }
 
-        const { title, description, department, course, year, semester, tags } = req.body;
+        let { title, description, department, course, year, semester, tags } = req.body;
+
+        // If user is Teacher/HOD, override with their assigned department/course
+        if (req.user.role === 'Teacher' || req.user.role === 'HOD') {
+            department = req.user.department?._id || req.user.department;
+            course = req.user.course?._id || req.user.course;
+
+            if (!department || !course) {
+                if (req.file) fs.unlinkSync(req.file.path);
+                return res.status(400).json({
+                    success: false,
+                    message: `Your account must be assigned a department and course to upload notes. Current: Dept: ${department}, Course: ${course}`
+                });
+            }
+        }
 
         // Validate required fields
         if (!title || !department || !course || !year || !semester) {
             // Delete uploaded file if validation fails
-            fs.unlinkSync(req.file.path);
+            if (req.file) fs.unlinkSync(req.file.path);
             return res.status(400).json({
                 success: false,
                 message: 'Title, department, course, year, and semester are required'
@@ -129,12 +143,21 @@ const getNotes = async (req, res) => {
 // @access  Private (Teacher/HOD only)
 const getMyNotes = async (req, res) => {
     try {
-        const { course, year, semester, search } = req.query;
+        let { course, year, semester, search } = req.query;
+        let department = null;
+
+        // If user is Teacher/HOD, override with their assigned department/course
+        if (req.user.role === 'Teacher' || req.user.role === 'HOD') {
+            department = req.user.department?._id || req.user.department;
+            course = req.user.course?._id || req.user.course;
+        }
+
         const filter = {
             uploadedBy: req.user._id,
             isActive: true
         };
 
+        if (department) filter.department = department;
         if (course) filter.course = course;
         if (year) filter.year = Number(year);
         if (semester) filter.semester = { $in: [semester, `Semester ${semester}`, semester.toString().replace('Semester ', '')] };

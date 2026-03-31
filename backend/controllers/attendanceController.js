@@ -4,23 +4,61 @@ const User = require('../models/User');
 // Get all students for a department with class filters (for teachers)
 const getDepartmentStudents = async (req, res) => {
     try {
-        const { department, course, year, semester } = req.query;
-
-        if (!department) {
-            return res.status(400).json({
-                success: false,
-                message: 'Department ID is required'
+        const { year, semester, course: queryCourse } = req.query;
+        let department = req.user.department?._id || req.user.department;
+        
+        // Allowed courses set (profile + subjects)
+        const allowedCourses = [];
+        if (req.user.course) {
+            const profileCid = req.user.course?._id || req.user.course;
+            if (profileCid) allowedCourses.push(profileCid.toString());
+        }
+        if (req.user.subjects && req.user.subjects.length > 0) {
+            req.user.subjects.forEach(sub => {
+                // Ensure we only collect course IDs, never the full subject object
+                const cid = sub.course?._id || sub.course;
+                if (cid && !allowedCourses.includes(cid.toString())) {
+                    allowedCourses.push(cid.toString());
+                }
             });
         }
 
-        const filter = {
-            department,
-            role: 'Student'
-        };
+        // If user is Teacher/HOD, strictly enforce allowed courses
+        if (req.user.role === 'Teacher' || req.user.role === 'HOD') {
+            if (allowedCourses.length === 0) {
+                return res.json({ success: true, data: [], message: 'No courses assigned to your profile.' });
+            }
+
+            if (queryCourse) {
+                if (!allowedCourses.includes(queryCourse.toString())) {
+                    return res.json({ success: true, data: [], message: 'Access denied: You are not assigned to this course.' });
+                }
+                course = queryCourse;
+            } else {
+                course = { $in: allowedCourses };
+            }
+        } else {
+            // Admin can query any course
+            course = queryCourse || null;
+            department = req.query.department || department;
+        }
+
+        if (!department) {
+            return res.status(400).json({ success: false, message: 'Department is required' });
+        }
+
+        const filter = { role: 'Student', department };
 
         if (course) filter.course = course;
-        if (year) filter.year = year;
-        if (semester) filter.semester = semester;
+        if (year) filter.year = parseInt(year);
+        if (semester) {
+            const semNum = semester.replace(/[^0-9]/g, '');
+            if (semNum) {
+                filter.semester = { $regex: new RegExp(`^(${semNum}|Semester ${semNum}|${semNum} Semester)$`, 'i') };
+            } else {
+                filter.semester = semester;
+            }
+        }
 
         const students = await User.find(filter)
             .select('name email rollNumber _id department course degree year semester')
@@ -47,6 +85,13 @@ const getDepartmentStudents = async (req, res) => {
 const getStudentAttendance = async (req, res) => {
     try {
         const { id } = req.params;
+        if (!id || id === 'undefined') {
+            return res.json({
+                success: true,
+                data: [],
+                stats: { total: 0, present: 0, absent: 0, percentage: 0 }
+            });
+        }
         const { year, month, subject, course, department } = req.query;
 
         let query = { 'records.student': id };
@@ -56,12 +101,18 @@ const getStudentAttendance = async (req, res) => {
 
         const now = new Date();
         const y = year ? parseInt(year) : now.getFullYear();
-        const m = month ? parseInt(month) : now.getMonth(); // 0-indexed internally
+        const m = month ? parseInt(month) - 1 : now.getMonth();
 
         // Basic Filter
-        const startDate = new Date(y, m, 1);
-        const endDate = new Date(y, m + 1, 0);
-        query.date = { $gte: startDate, $lte: endDate };
+        if (month) {
+            const startDate = new Date(y, m, 1);
+            const endDate = new Date(y, m + 1, 0, 23, 59, 59);
+            query.date = { $gte: startDate, $lte: endDate };
+        } else {
+            const startDate = new Date(y, 0, 1);
+            const endDate = new Date(y, 11, 31, 23, 59, 59);
+            query.date = { $gte: startDate, $lte: endDate };
+        }
 
         const attendance = await Attendance.find(query)
             .populate('subject', 'name')
@@ -83,11 +134,11 @@ const getStudentAttendance = async (req, res) => {
         // Overall stats for the student in this context
         // Fetch all attendance for this student to get overall percentage
         const allAttendance = await Attendance.find({ 'records.student': id });
-        const presentCount = allAttendance.filter(a => a.records.find(r => r.student.toString() === id && r.status === 'Present')).length;
+        const presentCount = allAttendance.filter(a => a.records.find(r => r.student.toString() === id && (r.status === 'Present' || r.status === 'Late'))).length;
         const totalCount = allAttendance.length;
 
         // Stats for current month
-        const monthlyPresent = history.filter(h => h.status === 'Present').length;
+        const monthlyPresent = history.filter(h => h.status === 'Present' || h.status === 'Late').length;
         const monthlyTotal = history.length;
 
         res.json({
@@ -129,10 +180,9 @@ const markAttendance = async (req, res) => {
             });
         }
 
+        // Normalize date to UTC midnight (00:00:00.000Z) to ensure consistent session keying
         const markingDate = new Date(date);
-        // Normalize date to start of day (00:00:00) to keep all periods unified by calendar date if needed.
-        // However, if we want per-period accuracy, we keep it but ensure consistency.
-        // Let's keep the date as it is from frontend but ensure unique session per (date, subject, period).
+        markingDate.setUTCHours(0, 0, 0, 0);
 
         const query = { date: markingDate, subject, period };
 
@@ -185,8 +235,14 @@ const markAttendance = async (req, res) => {
 // Get attendance statistics for teacher
 const getAttendanceStats = async (req, res) => {
     try {
-        const { department, course, startDate, endDate } = req.query;
+        let { department, course, startDate, endDate } = req.query;
         const teacherId = req.user._id;
+
+        // If user is Teacher/HOD, override with their assigned department/course
+        if (req.user.role === 'Teacher' || req.user.role === 'HOD') {
+            department = req.user.department?._id || req.user.department;
+            course = req.user.course?._id || req.user.course;
+        }
 
         let query = { markedBy: teacherId };
 
@@ -247,8 +303,13 @@ const getAttendanceStats = async (req, res) => {
 // Get attendance for a class (for teachers)
 const getClassAttendance = async (req, res) => {
     try {
-        const { course, date } = req.query;
+        let { course, date } = req.query;
         const teacherId = req.user._id;
+
+        // If user is Teacher/HOD, override with their assigned course
+        if (req.user.role === 'Teacher' || req.user.role === 'HOD') {
+            course = req.user.course?._id || req.user.course;
+        }
 
         if (!course) {
             return res.status(400).json({
@@ -288,8 +349,14 @@ const getClassAttendance = async (req, res) => {
 // Get monthly attendance report
 const getMonthlyReport = async (req, res) => {
     try {
-        const { department, course, year, month } = req.query;
+        let { department, course, year, month } = req.query;
         const teacherId = req.user._id;
+
+        // If user is Teacher/HOD, override with their assigned department/course
+        if (req.user.role === 'Teacher' || req.user.role === 'HOD') {
+            department = req.user.department?._id || req.user.department;
+            course = req.user.course?._id || req.user.course;
+        }
 
         let query = { markedBy: teacherId };
 
@@ -390,7 +457,14 @@ const getSubjectMonthlyAttendance = async (req, res) => {
 // Get full day's attendance (all 6 periods) for table view
 const getDayOverview = async (req, res) => {
     try {
-        const { subject, date, department, course, year, semester } = req.query;
+        let { subject, date, department, course, year, semester } = req.query;
+
+        // If user is Teacher/HOD, override with their assigned department/course
+        if (req.user.role === 'Teacher' || req.user.role === 'HOD') {
+            department = req.user.department?._id || req.user.department;
+            course = req.user.course?._id || req.user.course;
+        }
+
         if (!subject || !date) {
             return res.status(400).json({ success: false, message: 'Subject and date are required' });
         }

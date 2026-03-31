@@ -18,7 +18,7 @@ const PlacementDashboard = () => {
     React.useEffect(() => {
         const fetchAnnouncements = async () => {
             try {
-                const response = await ApiService.get('/hostel/announcements');
+                const response = await ApiService.get('/announcements');
                 setAnnouncements(response.data || []);
             } catch (error) {
                 console.error('Failed to fetch announcements:', error);

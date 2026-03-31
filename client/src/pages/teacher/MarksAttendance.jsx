@@ -64,7 +64,7 @@ const GradeBadge = ({ grade }) => {
 };
 
 /* ─── Filter Panel ───────────────────────────────────────── */
-const FilterPanel = ({ config, onChange, departments, courses, onLoadStudents, loading }) => (
+const FilterPanel = ({ config, onChange, departments, courses, onLoadStudents, loading, user }) => (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
         <div className="flex items-center gap-2 mb-5">
             <div className="w-8 h-8 bg-indigo-100 rounded-xl flex items-center justify-center">
@@ -80,8 +80,9 @@ const FilterPanel = ({ config, onChange, departments, courses, onLoadStudents, l
                 <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Department</label>
                 <select value={config.department}
                     onChange={e => onChange({ ...config, department: e.target.value, course: '' })}
+                    disabled={(user?.role === 'Teacher' || user?.role === 'HOD') && !!user?.department}
                     className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none
-                        focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 bg-white transition-all">
+                        focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 bg-white transition-all disabled:bg-gray-50 disabled:text-gray-500">
                     <option value="">All Departments</option>
                     {departments.map(d => <option key={d._id} value={d._id}>{d.name}</option>)}
                 </select>
@@ -92,10 +93,10 @@ const FilterPanel = ({ config, onChange, departments, courses, onLoadStudents, l
                 <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Course</label>
                 <select value={config.course}
                     onChange={e => onChange({ ...config, course: e.target.value })}
-                    disabled={!config.department}
+                    disabled={!config.department || ((user?.role === 'Teacher' || user?.role === 'HOD') && !!user?.course)}
                     className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none
                         focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 bg-white disabled:bg-gray-50
-                        disabled:text-gray-400 transition-all">
+                        disabled:text-gray-500 transition-all">
                     <option value="">All Courses</option>
                     {courses.map(c => <option key={c._id} value={c._id}>{c.name} ({c.code})</option>)}
                 </select>
@@ -772,6 +773,7 @@ export default function MarksAttendance() {
                 courses={courses}
                 onLoadStudents={loadStudents}
                 loading={loading}
+                user={user}
             />
 
             {/* ── Tab Bar ── */}

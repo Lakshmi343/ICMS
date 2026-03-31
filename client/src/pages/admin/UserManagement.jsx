@@ -660,20 +660,37 @@ const UserManagement = () => {
 
                                     {/* Dynamic Academic Fields */}
                                     {['Teacher', 'HOD'].includes(formData.role) ? (
-                                        <div className="space-y-1">
-                                            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Department</label>
-                                            <select
-                                                className="input-field"
-                                                value={formData.department}
-                                                onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                                                required
-                                            >
-                                                <option value="">Select Department</option>
-                                                {departments.map(dept => (
-                                                    <option key={dept._id} value={dept._id}>{dept.name}</option> // Store ID
-                                                ))}
-                                            </select>
-                                        </div>
+                                        <>
+                                            <div className="space-y-1">
+                                                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Department</label>
+                                                <select
+                                                    className="input-field"
+                                                    value={formData.department}
+                                                    onChange={(e) => setFormData({ ...formData, department: e.target.value, course: '' })}
+                                                    required
+                                                >
+                                                    <option value="">Select Department</option>
+                                                    {departments.map(dept => (
+                                                        <option key={dept._id} value={dept._id}>{dept.name}</option> // Store ID
+                                                    ))}
+                                                </select>
+                                            </div>
+                                            <div className="space-y-1">
+                                                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Assigned Course</label>
+                                                <select
+                                                    className="input-field"
+                                                    value={formData.course}
+                                                    onChange={(e) => setFormData({ ...formData, course: e.target.value })}
+                                                    required
+                                                    disabled={!formData.department}
+                                                >
+                                                    <option value="">Select Course</option>
+                                                    {availableCourses.map(course => (
+                                                        <option key={course._id} value={course._id}>{course.name}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        </>
                                     ) : formData.role === 'Student' ? (
                                         <>
                                             {/* 1. Department */}

@@ -14,7 +14,7 @@ const ExamManagement = () => {
         examType: 'Internal Exam',
         department: '',
         course: '',
-        semester: '',
+        semester: 1,
         year: 1,
         examDate: '',
         startTime: '',
@@ -112,11 +112,21 @@ const ExamManagement = () => {
     const handleExamSubmit = async () => {
         try {
             setLoading(true);
+            
+            // Convert semester and year to numbers before submission
+            const formData = {
+                ...examForm,
+                semester: parseInt(examForm.semester) || 1,
+                year: parseInt(examForm.year) || 1,
+                maxMarks: parseInt(examForm.maxMarks) || 100,
+                passingMarks: parseInt(examForm.passingMarks) || 40
+            };
+            
             if (editingExam) {
-                await ApiService.put(`/exams/${editingExam._id}`, examForm, token);
+                await ApiService.put(`/exams/${editingExam._id}`, formData, token);
                 setMessage({ type: 'success', text: 'Exam updated successfully' });
             } else {
-                await ApiService.post('/exams', examForm, token);
+                await ApiService.post('/exams', formData, token);
                 setMessage({ type: 'success', text: 'Exam created successfully' });
             }
 
@@ -158,15 +168,15 @@ const ExamManagement = () => {
             examType: exam.examType,
             department: exam.department._id,
             course: exam.course._id,
-            semester: exam.semester,
-            year: exam.year,
+            semester: exam.semester || 1,
+            year: exam.year || 1,
             examDate: new Date(exam.examDate).toISOString().slice(0, 16),
             startTime: exam.startTime,
             endTime: exam.endTime,
             duration: exam.duration,
             venue: exam.venue,
-            maxMarks: exam.maxMarks,
-            passingMarks: exam.passingMarks,
+            maxMarks: exam.maxMarks || 100,
+            passingMarks: exam.passingMarks || 40,
             instructions: exam.instructions || '',
             isActive: exam.isActive
         });
@@ -180,7 +190,7 @@ const ExamManagement = () => {
             examType: 'Internal Exam',
             department: '',
             course: '',
-            semester: '',
+            semester: 1,
             year: 1,
             examDate: '',
             startTime: '',
@@ -242,13 +252,9 @@ const ExamManagement = () => {
                         <Plus size={20} className="group-hover:rotate-90 transition-transform duration-300" />
                         New Examination
                     </button>
-                    <button className="bg-slate-800 hover:bg-slate-700 text-slate-300 px-8 py-4 rounded-2xl font-black text-xs uppercase tracking-widest border border-slate-700 transition-all flex items-center justify-center gap-3">
-                        <Download size={18} />
-                        Export Schedules
-                    </button>
+                    
                 </div>
 
-                {/* Abstract Background Elements */}
                 <div className="absolute top-0 right-0 w-96 h-96 bg-primary-600/20 rounded-full blur-[120px] -translate-y-1/2 translate-x-1/2"></div>
                 <div className="absolute bottom-0 left-0 w-64 h-64 bg-indigo-600/10 rounded-full blur-[100px] translate-y-1/2 -translate-x-1/2"></div>
             </div>
@@ -307,7 +313,7 @@ const ExamManagement = () => {
             )}
 
             {/* Filters Section */}
-            <div className="bg-white rounded-3xl p-8 border border-slate-100 shadow-sm space-y-6">
+            {/* <div className="bg-white rounded-3xl p-8 border border-slate-100 shadow-sm space-y-6">
                 <div className="flex items-center justify-between">
                     <div>
                         <h2 className="text-xl font-black text-slate-800 uppercase tracking-tight">Active Schedules</h2>
@@ -369,7 +375,7 @@ const ExamManagement = () => {
                         </select>
                     </div>
                 </div>
-            </div>
+            </div> */}
 
             {/* Message */}
             {message.text && (
@@ -474,7 +480,7 @@ const ExamManagement = () => {
                                                 <label className="text-xs font-bold text-slate-500 ml-1">Semester</label>
                                                 <select
                                                     value={examForm.semester}
-                                                    onChange={(e) => setExamForm({ ...examForm, semester: e.target.value })}
+                                                    onChange={(e) => setExamForm({ ...examForm, semester: parseInt(e.target.value) || 1 })}
                                                     className="input-field"
                                                 >
                                                     <option value="">Select Semester</option>
@@ -487,7 +493,7 @@ const ExamManagement = () => {
                                                 <label className="text-xs font-bold text-slate-500 ml-1">Academic Year</label>
                                                 <select
                                                     value={examForm.year}
-                                                    onChange={(e) => setExamForm({ ...examForm, year: e.target.value })}
+                                                    onChange={(e) => setExamForm({ ...examForm, year: parseInt(e.target.value) || 1 })}
                                                     className="input-field"
                                                 >
                                                     {years.map(year => (
@@ -539,6 +545,7 @@ const ExamManagement = () => {
                                                     type="datetime-local"
                                                     value={examForm.examDate}
                                                     onChange={(e) => setExamForm({ ...examForm, examDate: e.target.value })}
+                                                    min={new Date().toISOString().split('T')[0] + 'T00:00'}
                                                     className="input-field pl-11"
                                                 />
                                             </div>

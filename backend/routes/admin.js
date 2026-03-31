@@ -1,7 +1,7 @@
 const express = require('express');
 const { body } = require('express-validator');
 const { authMiddleware, adminMiddleware, authorizeRoles } = require('../middleware/auth');
-const {
+const { 
   getDashboardStats,
   getReportsAnalytics,
   getMatchingStudentsCount,
@@ -9,31 +9,32 @@ const {
   getAdmins,
   updateAdminProfile,
   changeAdminPassword,
-  deleteAdmin
+  deleteAdmin,
+  getFeeCreationStatus,
+  toggleFeeCreation
 } = require('../controllers/adminController');
 
 const router = express.Router();
 
-// Get dashboard statistics
-router.get('/dashboard', [authMiddleware, authorizeRoles('SuperAdmin', 'Accounts')], getDashboardStats);
 
-// Get reports and analytics statistics
-router.get('/reports', [authMiddleware, adminMiddleware], getReportsAnalytics);
+router.get('/dashboard', [authMiddleware, authorizeRoles('SuperAdmin', 'Accounts', 'Principal', 'HOD')], getDashboardStats);
 
-// Count students matching academic criteria
-router.post('/students/count', [authMiddleware, adminMiddleware], getMatchingStudentsCount);
 
-// Create new admin (Public endpoint for initial admin creation)
+router.get('/reports', [authMiddleware, authorizeRoles('SuperAdmin', 'Accounts', 'Principal', 'HOD')], getReportsAnalytics);
+
+router.post('/students/count', [authMiddleware, authorizeRoles('SuperAdmin', 'Accounts', 'Principal', 'HOD')], getMatchingStudentsCount);
+
+
 router.post('/create', [
   body('username').trim().notEmpty().withMessage('Username is required'),
   body('email').isEmail().normalizeEmail().withMessage('Valid email is required'),
   body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters')
 ], createAdmin);
 
-// Get all admins (SuperAdmin only)
+
 router.get('/admins', [authMiddleware, adminMiddleware], getAdmins);
 
-// Update admin profile
+
 router.put('/profile', [
   authMiddleware,
   adminMiddleware,
@@ -41,15 +42,14 @@ router.put('/profile', [
   body('email').optional().isEmail().normalizeEmail().withMessage('Valid email is required')
 ], updateAdminProfile);
 
-// Change admin password
-router.put('/change-password', [
-  authMiddleware,
-  adminMiddleware,
-  body('currentPassword').notEmpty().withMessage('Current password is required'),
-  body('newPassword').isLength({ min: 6 }).withMessage('New password must be at least 6 characters')
-], changeAdminPassword);
 
-// Delete admin (SuperAdmin only)
+router.put('/change-password', [ authMiddleware, adminMiddleware, body('currentPassword').notEmpty().withMessage('Current password is required'), body('newPassword').isLength({ min: 6 }).withMessage('New password must be at least 6 characters')], changeAdminPassword);
+
+
 router.delete('/:id', [authMiddleware, adminMiddleware], deleteAdmin);
+
+// Settings routes
+router.get('/settings/fee-creation', [authMiddleware, adminMiddleware], getFeeCreationStatus);
+router.put('/settings/fee-creation', [authMiddleware, adminMiddleware], toggleFeeCreation);
 
 module.exports = router;

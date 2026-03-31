@@ -15,22 +15,22 @@ const feeStructureSchema = new mongoose.Schema({
         ref: 'DegreeType',
         required: true
     },
-    department: {
+    department: [{
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Department',
         required: true
-    },
-    course: {
+    }],
+    course: [{
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Course',
         required: true
-    },
-    year: {
+    }],
+    year: [{
         type: Number,
         required: true,
         min: 1,
         max: 4
-    },
+    }],
     semester: {
         type: String,
         required: true
@@ -94,7 +94,10 @@ feeStructureSchema.pre('save', function (next) {
 });
 
 
-feeStructureSchema.index({ degreeType: 1, department: 1, course: 1, year: 1, semester: 1, academicYear: 1 });
+feeStructureSchema.index({ degreeType: 1, academicYear: 1, semester: 1 });
+feeStructureSchema.index({ department: 1 });
+feeStructureSchema.index({ course: 1 });
+feeStructureSchema.index({ year: 1 });
 feeStructureSchema.index({ isActive: 1 });
 feeStructureSchema.index({ dueDate: 1 });
 

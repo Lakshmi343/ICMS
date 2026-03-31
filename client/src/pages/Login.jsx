@@ -119,25 +119,11 @@ const Login = () => {
           <p className="text-xs text-gray-500 mb-2">
             Student and Staff Login
           </p>
-          <div className="space-y-1">
-            <p className="text-xs text-gray-400">
-              Are you an administrator? <a href="/admin/login" className="text-blue-600 hover:text-blue-700">Admin Login</a>
-            </p>
-            <p className="text-xs text-gray-400">
-              First time? <a href="/setup" className="text-blue-600 hover:text-blue-700">Setup System</a>
-            </p>
-          </div>
+         
         </div>
 
         {/* Demo Credentials */}
-        <div className="mt-6 p-4 bg-gray-50 rounded-lg">
-          <p className="text-xs font-semibold text-gray-700 mb-2">Demo Credentials:</p>
-          <div className="space-y-1 text-xs text-gray-600">
-            <p><strong>Student:</strong> john@college.edu / password123</p>
-            <p><strong>Teacher:</strong> jane@college.edu / password123</p>
-            <p><strong>HOD:</strong> smith.hod@college.edu / password123</p>
-          </div>
-        </div>
+     
       </div>
     </div>
   );

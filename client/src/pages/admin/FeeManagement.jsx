@@ -632,6 +632,7 @@
 // export default FeeManagement;
 
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import ApiService from '../../services/api';
 import {
@@ -646,17 +647,22 @@ import {
   CreditCard,
   ChevronDown,
   Calendar,
-  DollarSign
+  DollarSign,
+  Download
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 
 const FeeManagement = () => {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const [searchParams] = useSearchParams();
 
   const [activeTab, setActiveTab] = useState('structures');
   const [loading, setLoading] = useState(false);
   const [dataLoading, setDataLoading] = useState(true);
   const [message, setMessage] = useState({ type: '', text: '' });
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [feeCreationEnabled, setFeeCreationEnabled] = useState(true);
 
   const [statistics, setStatistics] = useState(null);
   const [feeStructures, setFeeStructures] = useState([]);
@@ -675,13 +681,21 @@ const FeeManagement = () => {
     semester: ''
   });
 
+  const [paymentFilters, setPaymentFilters] = useState({
+    department: '',
+    course: '',
+    year: '',
+    semester: '',
+    status: ''
+  });
+
   const [formData, setFormData] = useState({
     name: '',
     description: '',
     degreeType: '',
-    department: '',
-    course: '',
-    year: '',
+    department: [],
+    course: [],
+    year: [],
     semester: '',
     feeComponents: [{ name: '', amount: 0, description: '' }],
     dueDate: '',
@@ -712,7 +726,8 @@ const FeeManagement = () => {
           fetchStatistics(),
           fetchFeeStructures(),
           fetchPayments(),
-          fetchStudents()
+          fetchStudents(),
+          fetchFeeCreationStatus()
         ]);
       } catch (error) {
         console.error('Error fetching initial data:', error);
@@ -725,35 +740,38 @@ const FeeManagement = () => {
   }, []);
 
   useEffect(() => {
-    console.log('Filtering courses for department:', formData.department);
-    console.log('Available courses:', courses);
+    const action = searchParams.get('action');
+    if (action === 'add-structure') {
+       setActiveTab('structures');
+       setShowForm(true);
+    } else if (action === 'assign-fee') {
+       setShowAssignModal(true);
+    }
+  }, [searchParams]);
 
-    if (formData.department) {
+  useEffect(() => {
+    if (formData.department && formData.department.length > 0) {
       const filtered = courses.filter(course => {
-        // Handle both string and object department references
         const deptId = typeof course.department === 'string'
           ? course.department
           : course.department?._id;
-        console.log('Course department ID:', deptId, 'Selected department:', formData.department);
-        return deptId === formData.department;
+        return formData.department.includes(deptId);
       });
-      console.log('Filtered courses:', filtered);
       setFilteredCourses(filtered);
     } else {
       setFilteredCourses(courses);
     }
   }, [formData.department, courses]);
 
-  // Update matching students count when criteria change
   useEffect(() => {
     const fetchMatchingStudentsCount = async () => {
-      if (formData.degreeType && formData.department && formData.course && formData.year && formData.semester) {
+      if (formData.degreeType && formData.department.length > 0) {
         try {
           const response = await ApiService.post('/admin/students/count', {
             degreeType: formData.degreeType,
             department: formData.department,
             course: formData.course,
-            year: parseInt(formData.year),
+            year: formData.year,
             semester: formData.semester
           }, token);
           setMatchingStudentsCount(response.count || 0);
@@ -844,6 +862,28 @@ const FeeManagement = () => {
     }
   };
 
+  const fetchFeeCreationStatus = async () => {
+    try {
+      const res = await ApiService.get('/admin/settings/fee-creation', token);
+      setFeeCreationEnabled(res.enabled);
+    } catch (error) {
+      console.error('Failed to fetch fee creation status:', error);
+    }
+  };
+
+  const handleToggleFeeCreation = async () => {
+    try {
+      setLoading(true);
+      const res = await ApiService.put('/admin/settings/fee-creation', { enabled: !feeCreationEnabled }, token);
+      setFeeCreationEnabled(res.enabled);
+      setMessage({ type: 'success', text: res.message });
+    } catch (err) {
+      setMessage({ type: 'error', text: err.message });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   /* ---------------- FORM HANDLERS ---------------- */
 
   const addFeeComponent = () => {
@@ -874,10 +914,50 @@ const FeeManagement = () => {
           amount: Number(c.amount)
         }))
       };
-      await ApiService.post('/fee/structure', dataToSend, token);
-      setMessage({ type: 'success', text: 'Fee structure created successfully' });
+
+      if (editingId) {
+        await ApiService.put(`/fee/structure/${editingId}`, dataToSend, token);
+        setMessage({ type: 'success', text: 'Fee structure updated successfully' });
+      } else {
+        await ApiService.post('/fee/structure', dataToSend, token);
+        setMessage({ type: 'success', text: 'Fee structure created successfully' });
+      }
+
       setShowForm(false);
       resetForm();
+      fetchFeeStructures();
+    } catch (err) {
+      setMessage({ type: 'error', text: err.message });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleEditClick = (structure) => {
+    setEditingId(structure._id);
+    setFormData({
+      name: structure.name || '',
+      description: structure.description || '',
+      degreeType: (structure.degreeType && structure.degreeType._id) ? structure.degreeType._id : (structure.degreeType || ''),
+      department: structure.department ? structure.department.map(d => d._id || d) : [],
+      course: structure.course ? structure.course.map(c => c._id || c) : [],
+      year: structure.year || [],
+      semester: structure.semester || '',
+      feeComponents: structure.feeComponents && structure.feeComponents.length > 0 ? structure.feeComponents : [{ name: '', amount: 0, description: '' }],
+      dueDate: structure.dueDate ? new Date(structure.dueDate).toISOString().split('T')[0] : '',
+      lateFee: structure.lateFee || 0,
+      academicYear: structure.academicYear || `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`
+    });
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDeleteFeeStructure = async (id) => {
+    if (!window.confirm('Are you sure you want to delete this fee structure? This will only hide it from new assignments.')) return;
+    try {
+      setLoading(true);
+      await ApiService.delete(`/fee/structure/${id}`, token);
+      setMessage({ type: 'success', text: 'Fee structure deleted successfully' });
       fetchFeeStructures();
     } catch (err) {
       setMessage({ type: 'error', text: err.message });
@@ -914,19 +994,151 @@ const FeeManagement = () => {
   };
 
   const resetForm = () => {
+    setEditingId(null);
     setFormData({
       name: '',
       description: '',
       degreeType: '',
-      department: '',
-      course: '',
-      year: '',
+      department: [],
+      course: [],
+      year: [],
       semester: '',
       feeComponents: [{ name: '', amount: 0, description: '' }],
       dueDate: '',
       lateFee: 0,
       academicYear: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`
     });
+  };
+
+  const filteredPayments = payments.filter(payment => {
+    const fs = payment.feeStructure || {};
+    
+    const matchDept = !paymentFilters.department || 
+      (fs.department && (
+        Array.isArray(fs.department) 
+          ? fs.department.some(d => (d._id || d).toString() === paymentFilters.department) 
+          : (fs.department._id || fs.department).toString() === paymentFilters.department
+      ));
+
+    // Ensure accurate matching for course references (often raw array of ObjectIds)
+    const matchCourse = !paymentFilters.course || 
+      (fs.course && (
+        Array.isArray(fs.course) 
+          ? fs.course.some(c => (c._id || c).toString() === paymentFilters.course) 
+          : (fs.course._id || fs.course).toString() === paymentFilters.course
+      ));
+      
+    const matchYear = !paymentFilters.year || 
+      (fs.year && (
+        Array.isArray(fs.year) 
+          ? fs.year.some(y => y.toString() === paymentFilters.year) 
+          : fs.year.toString() === paymentFilters.year
+      ));
+      
+    const matchSemester = !paymentFilters.semester || 
+      (fs.semester && fs.semester.toString().replace(/Semester\s+/i, '').trim() === paymentFilters.semester);
+      
+    const matchStatus = !paymentFilters.status || (payment.paymentStatus?.toLowerCase() === paymentFilters.status.toLowerCase());
+
+    return matchDept && matchCourse && matchYear && matchSemester && matchStatus;
+  });
+
+  const handleDownloadExcel = () => {
+    if (filteredPayments.length === 0) {
+      setMessage({ type: 'error', text: 'No data to download' });
+      return;
+    }
+
+    const exportData = filteredPayments.map(p => {
+      let courseText = 'N/A';
+      if (p.feeStructure?.course) {
+        if (Array.isArray(p.feeStructure.course)) {
+          courseText = p.feeStructure.course.map(cId => {
+            const matched = courses.find(c => c._id === (cId._id || cId).toString());
+            return matched ? matched.name : (cId.name || cId.toString());
+          }).join(', ');
+        } else {
+          const cId = p.feeStructure.course;
+          const matched = courses.find(c => c._id === (cId._id || cId).toString());
+          courseText = matched ? matched.name : (cId.name || cId.toString());
+        }
+      }
+
+      return {
+        'Student Name': p.student?.name || 'Unknown',
+        'Student Email': p.student?.email || 'N/A',
+        'Fee Structure': p.feeStructure?.name || 'N/A',
+        'Course': courseText,
+        'Year': Array.isArray(p.feeStructure?.year) ? p.feeStructure.year.join(', ') : (p.feeStructure?.year || 'N/A'),
+        'Semester': p.feeStructure?.semester || 'N/A',
+        'Total Amount': p.totalAmount || 0,
+        'Balance amount': p.balanceAmount || 0,
+        'Status': p.paymentStatus?.toUpperCase() || 'UNKNOWN'
+      };
+    });
+
+    const worksheet = XLSX.utils.json_to_sheet(exportData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Fee Details');
+    XLSX.writeFile(workbook, 'Student_Fee_Details.xlsx');
+  };
+
+  const handleForwardToHOD = async () => {
+    if (filteredPayments.length === 0) {
+      setMessage({ type: 'error', text: 'No data to forward' });
+      return;
+    }
+    
+    // Check if Department is strictly selected to map directly to that exact HOD
+    // Note: If no department filter exists, the backend logic handles generic sharing
+    
+    const reportTitle = window.prompt("Enter a title for this Fee Report:", `Fee Report - ${new Date().toLocaleDateString()}`);
+    if (!reportTitle) return;
+
+    const exportData = filteredPayments.map(p => {
+      let courseText = 'N/A';
+      if (p.feeStructure?.course) {
+        if (Array.isArray(p.feeStructure.course)) {
+          courseText = p.feeStructure.course.map(cId => {
+            const matched = courses.find(c => c._id === (cId._id || cId).toString());
+            return matched ? matched.name : (cId.name || cId.toString());
+          }).join(', ');
+        } else {
+          const cId = p.feeStructure.course;
+          const matched = courses.find(c => c._id === (cId._id || cId).toString());
+          courseText = matched ? matched.name : (cId.name || cId.toString());
+        }
+      }
+      return {
+        studentName: p.student?.name || 'Unknown',
+        studentEmail: p.student?.email || 'N/A',
+        studentId: p.student?.studentId || 'N/A',
+        course: courseText,
+        year: Array.isArray(p.feeStructure?.year) ? p.feeStructure.year.join(', ') : (p.feeStructure?.year || 'N/A'),
+        semester: p.feeStructure?.semester || 'N/A',
+        totalAmount: p.totalAmount || 0,
+        balanceAmount: p.balanceAmount || 0,
+        status: p.paymentStatus?.toUpperCase() || 'UNKNOWN'
+      };
+    });
+
+    try {
+      setLoading(true);
+      await ApiService.post('/fee/reports/forward-to-hod', {
+        title: reportTitle,
+        department: paymentFilters.department || null,
+        course: paymentFilters.course || null,
+        year: paymentFilters.year || null,
+        semester: paymentFilters.semester || null,
+        status: paymentFilters.status || 'All',
+        reportData: exportData
+      }, token);
+      setMessage({ type: 'success', text: 'Report forwarded to HOD(s) successfully!' });
+    } catch (err) {
+      setMessage({ type: 'error', text: err.message });
+    } finally {
+      setLoading(false);
+    }
   };
 
   /* ---------------- JSX ---------------- */
@@ -943,15 +1155,31 @@ const FeeManagement = () => {
                 <DollarSign className="text-blue-600" size={32} />
                 Fee Management
               </h1>
-              <p className="text-gray-500 text-sm mt-2">Admin fee configuration & payments</p>
+              <p className="text-gray-500 text-sm mt-2">View categorized student fee lists</p>
             </div>
-            <button
-              onClick={() => setShowForm(!showForm)}
-              className="bg-gradient-to-r from-blue-600 to-blue-700 text-white px-6 py-3 rounded-xl hover:from-blue-700 hover:to-blue-800 transition-all duration-200 flex items-center gap-2 shadow-lg"
-            >
-              <Plus size={20} />
-              Add New Fee Structure
-            </button>
+            <div className="flex items-center gap-4">
+               {user?.role === 'Accounts' && (
+                 <>
+                  <button
+                    onClick={() => {
+                      setActiveTab('structures');
+                      setShowForm(true);
+                    }}
+                    className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition shadow-sm"
+                  >
+                    <Plus size={16} />
+                    Add New Fee Structure
+                  </button>
+                  <button
+                    onClick={() => setShowAssignModal(true)}
+                    className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 transition shadow-sm"
+                  >
+                    <Plus size={16} />
+                    Assign Fee to Student
+                  </button>
+                 </>
+               )}
+            </div>
           </div>
         </div>
 
@@ -1026,9 +1254,12 @@ const FeeManagement = () => {
             {showForm && activeTab === 'structures' && (
               <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
                 <div className="flex items-center justify-between mb-6">
-                  <h2 className="text-xl font-bold text-gray-800">Create New Fee Structure</h2>
+                  <h2 className="text-xl font-bold text-gray-800">{editingId ? 'Edit Fee Structure' : 'Create New Fee Structure'}</h2>
                   <button
-                    onClick={() => setShowForm(false)}
+                    onClick={() => {
+                      setShowForm(false);
+                      resetForm();
+                    }}
                     className="text-gray-400 hover:text-gray-600 transition-colors"
                   >
                     <XCircle size={24} />
@@ -1077,7 +1308,7 @@ const FeeManagement = () => {
                       <div className="relative">
                         <select
                           value={formData.degreeType}
-                          onChange={(e) => setFormData({ ...formData, degreeType: e.target.value, department: '', course: '' })}
+                          onChange={(e) => setFormData({ ...formData, degreeType: e.target.value, department: [], course: [] })}
                           className="w-full px-4 py-3 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all appearance-none bg-white"
                           required
                         >
@@ -1091,64 +1322,79 @@ const FeeManagement = () => {
                     </div>
 
                     <div className="relative">
-                      <label className="block text-sm font-semibold text-gray-700 mb-2">Department</label>
-                      <div className="relative">
-                        <select
-                          value={formData.department}
-                          onChange={(e) => setFormData({ ...formData, department: e.target.value, course: '' })}
-                          className="w-full px-4 py-3 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all appearance-none bg-white"
-                          required
-                          disabled={!formData.degreeType}
-                        >
-                          <option value="">Select Department</option>
-                          {departments.map(dept => (
-                            <option key={dept._id} value={dept._id}>{dept.name}</option>
-                          ))}
-                        </select>
-                        <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none" size={20} />
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">Departments</label>
+                      <div className="border border-gray-300 rounded-lg p-2 max-h-40 overflow-y-auto bg-white">
+                        {departments.map(dept => (
+                          <label key={dept._id} className="flex items-center gap-2 px-2 py-1 hover:bg-gray-50 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={formData.department.includes(dept._id)}
+                              onChange={(e) => {
+                                const newDepts = e.target.checked
+                                  ? [...formData.department, dept._id]
+                                  : formData.department.filter(id => id !== dept._id);
+                                setFormData({ ...formData, department: newDepts, course: [] });
+                              }}
+                              className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                            />
+                            <span className="text-sm text-gray-700">{dept.name}</span>
+                          </label>
+                        ))}
+                        {departments.length === 0 && <p className="text-xs text-gray-500 p-2">No departments available</p>}
                       </div>
                     </div>
 
                     <div className="relative">
-                      <label className="block text-sm font-semibold text-gray-700 mb-2">Course</label>
-                      <div className="relative">
-                        <select
-                          value={formData.course}
-                          onChange={(e) => setFormData({ ...formData, course: e.target.value })}
-                          className="w-full px-4 py-3 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all appearance-none bg-white"
-                          required
-                          disabled={!formData.department}
-                        >
-                          <option value="">Select Course</option>
-                          {filteredCourses.map(course => (
-                            <option key={course._id} value={course._id}>{course.name}</option>
-                          ))}
-                        </select>
-                        <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 pointer-events-none" size={20} />
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">Courses</label>
+                      <div className="border border-gray-300 rounded-lg p-2 max-h-40 overflow-y-auto bg-white">
+                        {filteredCourses.map(course => (
+                          <label key={course._id} className="flex items-center gap-2 px-2 py-1 hover:bg-gray-50 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={formData.course.includes(course._id)}
+                              onChange={(e) => {
+                                const newCourses = e.target.checked
+                                  ? [...formData.course, course._id]
+                                  : formData.course.filter(id => id !== course._id);
+                                setFormData({ ...formData, course: newCourses });
+                              }}
+                              className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                            />
+                            <span className="text-sm text-gray-700">{course.name}</span>
+                          </label>
+                        ))}
+                        {filteredCourses.length === 0 && <p className="text-xs text-gray-500 p-2">Select department(s) first</p>}
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-2">Year & Semester</label>
-                      <div className="flex gap-3">
-                        <select
-                          value={formData.year}
-                          onChange={(e) => setFormData({ ...formData, year: e.target.value })}
-                          className="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
-                          required
-                        >
-                          <option value="">Year</option>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">Years & Semester</label>
+                      <div className="flex flex-col gap-3">
+                        <div className="border border-gray-300 rounded-lg p-2 max-h-24 overflow-y-auto bg-white">
                           {[1, 2, 3, 4].map(year => (
-                            <option key={year} value={year}>Year {year}</option>
+                            <label key={year} className="flex items-center gap-2 px-2 py-1 hover:bg-gray-50 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={formData.year.includes(year)}
+                                onChange={(e) => {
+                                  const newYears = e.target.checked
+                                    ? [...formData.year, year]
+                                    : formData.year.filter(y => y !== year);
+                                  setFormData({ ...formData, year: newYears });
+                                }}
+                                className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                              />
+                              <span className="text-sm text-gray-700">Year {year}</span>
+                            </label>
                           ))}
-                        </select>
+                        </div>
                         <select
                           value={formData.semester}
                           onChange={(e) => setFormData({ ...formData, semester: e.target.value })}
-                          className="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+                          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all font-medium"
                           required
                         >
-                          <option value="">Semester</option>
+                          <option value="">Select Semester</option>
                           <option value="1">Semester 1</option>
                           <option value="2">Semester 2</option>
                         </select>
@@ -1157,22 +1403,23 @@ const FeeManagement = () => {
                   </div>
 
                   {/* Matching Students Info */}
-                  {formData.degreeType && formData.department && formData.course && formData.year && formData.semester && (
+                  {formData.degreeType && formData.department && (
                     <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                       <div className="flex items-center justify-between">
                         <div>
                           <h4 className="text-sm font-semibold text-blue-800">Matching Students</h4>
                           <p className="text-xs text-blue-600 mt-1">
                             This fee structure will apply to {matchingStudentsCount} student{matchingStudentsCount !== 1 ? 's' : ''}
+                            {(!formData.course || !formData.year || !formData.semester) && ` matching the current filters`}
                           </p>
                         </div>
                         <div className="text-2xl font-bold text-blue-800">
                           {matchingStudentsCount}
                         </div>
                       </div>
-                      {matchingStudentsCount === 0 && (
+                      {matchingStudentsCount === 0 && formData.course && formData.year && formData.semester && (
                         <p className="text-xs text-orange-600 mt-2">
-                          ⚠️ No students match the selected criteria. Please verify the academic combination.
+                          ⚠️ No students match this specific academic combination.
                         </p>
                       )}
                     </div>
@@ -1186,6 +1433,7 @@ const FeeManagement = () => {
                         value={formData.dueDate}
                         onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })}
                         className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+                        min={new Date().toISOString().split('T')[0]}
                         required
                       />
                     </div>
@@ -1258,7 +1506,10 @@ const FeeManagement = () => {
                   <div className="flex justify-end gap-4 pt-4 border-t border-gray-200">
                     <button
                       type="button"
-                      onClick={() => setShowForm(false)}
+                      onClick={() => {
+                        setShowForm(false);
+                        resetForm();
+                      }}
                       className="px-6 py-3 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors font-medium"
                     >
                       Cancel
@@ -1268,7 +1519,7 @@ const FeeManagement = () => {
                       disabled={loading}
                       className="bg-gradient-to-r from-blue-600 to-blue-700 text-white px-8 py-3 rounded-lg hover:from-blue-700 hover:to-blue-800 disabled:opacity-50 transition-all duration-200 font-medium shadow-lg"
                     >
-                      {loading ? 'Creating...' : 'Create Fee Structure'}
+                      {loading ? (editingId ? 'Updating...' : 'Creating...') : (editingId ? 'Update Fee Structure' : 'Create Fee Structure')}
                     </button>
                   </div>
                 </form>
@@ -1383,13 +1634,20 @@ const FeeManagement = () => {
                             {structure.degreeType?.name || 'N/A'}
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-900">
-                            {structure.department?.name || 'N/A'}
+                            {Array.isArray(structure.department) 
+                              ? structure.department.map(d => d.name).join(', ') 
+                              : (structure.department?.name || 'N/A')}
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-900">
-                            {structure.course?.name || 'N/A'}
+                            {Array.isArray(structure.course) 
+                              ? structure.course.map(cId => {
+                                  const cObj = courses.find(c => c._id === (cId._id || cId).toString());
+                                  return cObj ? cObj.name : (cId.name || 'Unknown');
+                                }).join(', ') 
+                              : (structure.course?.name || 'N/A')}
                           </td>
                           <td className="px-6 py-4 text-sm text-gray-900">
-                            Year {structure.year}, Sem {structure.semester}
+                            {Array.isArray(structure.year) ? structure.year.join(', ') : structure.year}, Sem {structure.semester}
                           </td>
                           <td className="px-6 py-4 text-sm font-semibold text-gray-900">
                             ₹{structure.totalAmount?.toLocaleString() || '0'}
@@ -1399,16 +1657,13 @@ const FeeManagement = () => {
                           </td>
                           <td className="px-6 py-4 text-sm font-medium">
                             <div className="flex gap-2">
-                              <button
-                                onClick={() => handleGeneratePayments(structure._id)}
-                                className="text-green-600 hover:text-green-700 transition-colors p-1"
-                                title="Generate Payments"
-                              >
-                                <CreditCard size={18} />
-                              </button>
-                              <button className="text-blue-600 hover:text-blue-700 transition-colors p-1" title="Edit">
-                                <Edit size={18} />
-                              </button>
+                              {(user?.role === 'SuperAdmin' || feeCreationEnabled) && (
+                                <>
+                                  <button onClick={() => handleDeleteFeeStructure(structure._id)} className="text-red-500 hover:text-red-700 transition-colors p-1" title="Delete">
+                                    <Trash2 size={18} />
+                                  </button>
+                                </>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1433,14 +1688,79 @@ const FeeManagement = () => {
             {/* FEE PAYMENTS TABLE */}
             {activeTab === 'payments' && (
               <div className="bg-white rounded-xl shadow-sm border border-gray-100">
-                <div className="p-6 border-b border-gray-200 flex justify-between items-center">
+                <div className="p-6 border-b border-gray-200 flex justify-between items-center bg-gray-50">
                   <h2 className="text-xl font-bold text-gray-800">Student Fee Payments</h2>
-                  <button
-                    onClick={() => setShowAssignModal(true)}
-                    className="bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-700 transition"
-                  >
-                    + Assign Fee to Student
-                  </button>
+                  <div className="flex gap-3">
+                    <button
+                      onClick={handleForwardToHOD}
+                      disabled={loading || filteredPayments.length === 0}
+                      className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition shadow-sm disabled:opacity-50"
+                    >
+                      Forward to HODs
+                    </button>
+                    <button
+                      onClick={handleDownloadExcel}
+                      className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-700 transition shadow-sm"
+                    >
+                      <Download size={16} />
+                      Download Excel
+                    </button>
+                  </div>
+                </div>
+                
+                {/* Filters */}
+                <div className="p-4 border-b border-gray-100 bg-white grid grid-cols-1 md:grid-cols-5 gap-4 shadow-sm">
+                   <select 
+                      className="px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
+                      value={paymentFilters.department}
+                      onChange={(e) => setPaymentFilters({...paymentFilters, department: e.target.value})}
+                   >
+                      <option value="">All Departments</option>
+                      {departments.map(d => <option key={d._id} value={d._id}>{d.name}</option>)}
+                   </select>
+
+                   <select 
+                      className="px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
+                      value={paymentFilters.course}
+                      onChange={(e) => setPaymentFilters({...paymentFilters, course: e.target.value})}
+                   >
+                      <option value="">All Courses</option>
+                      {courses.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
+                   </select>
+
+                   <select 
+                      className="px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
+                      value={paymentFilters.year}
+                      onChange={(e) => setPaymentFilters({...paymentFilters, year: e.target.value})}
+                   >
+                      <option value="">All Years</option>
+                      <option value="1">Year 1</option>
+                      <option value="2">Year 2</option>
+                      <option value="3">Year 3</option>
+                      <option value="4">Year 4</option>
+                   </select>
+
+                   <select 
+                      className="px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
+                      value={paymentFilters.semester}
+                      onChange={(e) => setPaymentFilters({...paymentFilters, semester: e.target.value})}
+                   >
+                      <option value="">All Semesters</option>
+                      <option value="1">Semester 1</option>
+                      <option value="2">Semester 2</option>
+                   </select>
+
+                   <select 
+                      className="px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
+                      value={paymentFilters.status}
+                      onChange={(e) => setPaymentFilters({...paymentFilters, status: e.target.value})}
+                   >
+                      <option value="">All Statuses</option>
+                      <option value="paid">Paid</option>
+                      <option value="unpaid">Unpaid</option>
+                      <option value="partial">Partial</option>
+                      <option value="overdue">Overdue</option>
+                   </select>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full">
@@ -1456,7 +1776,7 @@ const FeeManagement = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-200">
-                      {payments.map((payment) => (
+                      {filteredPayments.map((payment) => (
                         <tr key={payment._id} className="hover:bg-gray-50 transition-colors">
                           <td className="px-6 py-4">
                             <div className="text-sm font-semibold text-gray-900">{payment.student?.name || 'Unknown'}</div>
@@ -1496,13 +1816,12 @@ const FeeManagement = () => {
                           </td>
                         </tr>
                       ))}
-                      {payments.length === 0 && (
+                      {filteredPayments.length === 0 && (
                         <tr>
-                          <td colSpan="6" className="px-6 py-12 text-center text-gray-500">
+                          <td colSpan="7" className="px-6 py-12 text-center text-gray-500">
                             <div className="flex flex-col items-center">
                               <AlertCircle className="text-gray-300 mb-3" size={48} />
-                              <p className="text-lg font-medium">No fee payments found</p>
-                              <p className="text-sm mt-1">Generate payments from the Fee Structures tab.</p>
+                              <p className="text-lg font-medium">No fee payments found for matching filters.</p>
                             </div>
                           </td>
                         </tr>

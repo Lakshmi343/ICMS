@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const { validationResult } = require('express-validator');
 const User = require('../models/User');
 const Admin = require('../models/Admin');
+const { updateStudentFeeStatus } = require('./feePaymentController');
 
 // Generate JWT Token
 const generateToken = (id) => {
@@ -127,6 +128,9 @@ const userLogin = async (req, res) => {
         semester: user.semester,
         phone: user.phone,
         address: user.address,
+        feeStatus: user.feeStatus,
+        servicesRestricted: user.servicesRestricted,
+        restrictionReason: user.restrictionReason,
         createdAt: user.createdAt
       }
     });
@@ -147,11 +151,17 @@ const getMe = async (req, res) => {
     let user = await User.findById(req.user._id).select('-password');
 
     if (!user) {
-      user = await Admin.findById(req.user._id).select('-password');
+      const admin = await Admin.findById(req.user._id).select('-password');
+      if (admin) {
+        return res.json({ success: true, user: admin });
+      }
+      return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found' });
+    // If student, refresh status to clear stale restrictions
+    if (user.role === 'Student' && (user.servicesRestricted || user.feeStatus === 'overdue')) {
+        await updateStudentFeeStatus(user._id);
+        user = await User.findById(user._id).select('-password'); // Re-fetch updated user
     }
 
     await user.populate('department subjects degree course');

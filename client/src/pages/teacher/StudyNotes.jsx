@@ -76,8 +76,14 @@ const StudyNotes = () => {
                 year: user.year?.toString() || '1',
                 semester: user.semester?.toString() || '1'
             }));
-            // Fetch courses if department is available
+            // Auto-populate form and filters with user's profile data
             if (deptId) {
+                setFilters(prev => ({
+                    ...prev,
+                    department: deptId,
+                    course: courseId
+                }));
+                fetchFilterCourses(deptId, filters.degreeType);
                 fetchCourses(deptId);
             }
         }
@@ -380,7 +386,8 @@ const StudyNotes = () => {
                                     name="department"
                                     value={formData.department}
                                     onChange={handleInputChange}
-                                    className="w-full p-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                                    disabled={(user?.role === 'Teacher' || user?.role === 'HOD') && !!user?.department}
+                                    className="w-full p-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none disabled:bg-gray-50 disabled:text-gray-500"
                                     required
                                 >
                                     <option value="">Select Department</option>
@@ -415,9 +422,9 @@ const StudyNotes = () => {
                                     name="course"
                                     value={formData.course}
                                     onChange={handleInputChange}
-                                    className="w-full p-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                                    className="w-full p-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none disabled:bg-gray-50 disabled:text-gray-500"
                                     required
-                                    disabled={!formData.department || courses.length === 0}
+                                    disabled={!formData.department || courses.length === 0 || ((user?.role === 'Teacher' || user?.role === 'HOD') && !!user?.course)}
                                 >
                                     <option value="">Select Course</option>
                                     {courses.map(course => (
@@ -525,7 +532,8 @@ const StudyNotes = () => {
                         name="department"
                         value={filters.department}
                         onChange={handleFilterChange}
-                        className="p-2 rounded border border-gray-300 text-sm focus:outline-none focus:border-blue-500"
+                        disabled={(user?.role === 'Teacher' || user?.role === 'HOD') && !!user?.department}
+                        className="p-2 rounded border border-gray-300 text-sm focus:outline-none focus:border-blue-500 disabled:bg-gray-50 disabled:text-gray-500"
                     >
                         <option value="">All Departments</option>
                         {departments.map(d => (
@@ -537,8 +545,8 @@ const StudyNotes = () => {
                         name="course"
                         value={filters.course}
                         onChange={handleFilterChange}
-                        className="p-2 rounded border border-gray-300 text-sm focus:outline-none focus:border-blue-500"
-                        disabled={!filters.department && !filters.degreeType}
+                        className="p-2 rounded border border-gray-300 text-sm focus:outline-none focus:border-blue-500 disabled:bg-gray-50 disabled:text-gray-500"
+                        disabled={(!filters.department && !filters.degreeType) || ((user?.role === 'Teacher' || user?.role === 'HOD') && !!user?.course)}
                     >
                         <option value="">All Courses</option>
                         {filterCourses.map(c => (

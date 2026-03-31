@@ -23,18 +23,35 @@ const gradeColor = g => {
 };
 
 export default function Evaluation() {
-    const { token } = useAuth();
+    const { token, user } = useAuth();
     const [exams, setExams] = useState([]);
     const [selectedExam, setSelectedExam] = useState(null);
     const [examDetail, setExamDetail] = useState(null);
     const [students, setStudents] = useState([]);
-    const [marksData, setMarksData] = useState({}); // studentId -> { marks, remarks }
     const [search, setSearch] = useState('');
     const [departments, setDepartments] = useState([]);
-    const [filters, setFilters] = useState({ department: '', year: '', examType: '' });
+    const [courses, setCourses] = useState([]);
+    const [filters, setFilters] = useState({ 
+        department: user?.department?._id || user?.department || '',
+        course: user?.course?._id || user?.course || '',
+        year: '', 
+        examType: '' 
+    });
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [toast, setToast] = useState(null);
+    const [marksData, setMarksData] = useState({});
+
+    // Fetch courses when department changes
+    useEffect(() => {
+        if (filters.department) {
+            ApiService.getCourses(token, { department: filters.department })
+                .then(r => setCourses(r.data || []))
+                .catch(err => console.error('Failed to load courses:', err));
+        } else {
+            setCourses([]);
+        }
+    }, [filters.department, token]);
 
     const showToast = (msg, type = 'success') => {
         setToast({ msg, type });
@@ -147,10 +164,21 @@ export default function Evaluation() {
                             {['Internal', 'External', 'Midterm', 'Final', 'Practical', 'Viva', 'Assignment'].map(t =>
                                 <option key={t} value={t}>{t}</option>)}
                         </select>
-                        <select value={filters.department} onChange={e => setFilters(p => ({ ...p, department: e.target.value }))}
-                            className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:border-indigo-400 bg-white">
+                        <select 
+                            value={filters.department} 
+                            onChange={e => setFilters(p => ({ ...p, department: e.target.value, course: '' }))}
+                            disabled={(user?.role === 'Teacher' || user?.role === 'HOD') && !!user?.department}
+                            className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:border-indigo-400 bg-white disabled:bg-gray-50 disabled:text-gray-400">
                             <option value="">All Departments</option>
                             {departments.map(d => <option key={d._id} value={d._id}>{d.name}</option>)}
+                        </select>
+                        <select 
+                            value={filters.course} 
+                            onChange={e => setFilters(p => ({ ...p, course: e.target.value }))}
+                            disabled={!filters.department || ((user?.role === 'Teacher' || user?.role === 'HOD') && !!user?.course)}
+                            className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:border-indigo-400 bg-white disabled:bg-gray-50 disabled:text-gray-400">
+                            <option value="">All Courses</option>
+                            {courses.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
                         </select>
                         <select value={filters.year} onChange={e => setFilters(p => ({ ...p, year: e.target.value }))}
                             className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:border-indigo-400 bg-white">

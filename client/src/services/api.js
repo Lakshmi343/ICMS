@@ -1,6 +1,155 @@
 const API_BASE_URL = 'http://localhost:5000/api';
 
 class ApiService {
+
+  // Consolidated Universal HTTP methods
+  static async get(endpoint, token) {
+    const headers = {
+      'Content-Type': 'application/json',
+    };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, { headers });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || `GET request to ${endpoint} failed`);
+    }
+    return response.json();
+  }
+
+  static async post(endpoint, data, token) {
+    const headers = {
+      'Content-Type': 'application/json',
+    };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(data)
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || `POST request to ${endpoint} failed`);
+    }
+    return response.json();
+  }
+
+  static async put(endpoint, data, token) {
+    const headers = {
+      'Content-Type': 'application/json',
+    };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify(data)
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || `PUT request to ${endpoint} failed`);
+    }
+    return response.json();
+  }
+
+  static async delete(endpoint, token) {
+    const headers = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'DELETE',
+      headers
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || `DELETE request to ${endpoint} failed`);
+    }
+    return response.json();
+  }
+
+  static async getHODAcademicProgress(token, filters = {}) {
+    const params = new URLSearchParams(filters);
+    const response = await fetch(`${API_BASE_URL}/hod/academic-monitoring?${params}`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error(err.message || 'Failed to fetch academic progress');
+    }
+    return response.json();
+  }
+
+  static async getHODTasks(token) {
+    const response = await fetch(`${API_BASE_URL}/hod/tasks`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!response.ok) throw new Error('Failed to fetch tasks');
+    return response.json();
+  }
+
+  static async getHODDashboardStats(token) {
+    const response = await fetch(`${API_BASE_URL}/hod/dashboard-stats`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!response.ok) throw new Error('Failed to fetch HOD stats');
+    return response.json();
+  }
+
+  static async assignHODTask(token, data) {
+    const formData = new FormData();
+    formData.append('title', data.title);
+    formData.append('description', data.description || '');
+    formData.append('dueDate', data.dueDate);
+    
+    // Handle multiple assignees
+    if (data.assignedTo) {
+      if (Array.isArray(data.assignedTo)) {
+        data.assignedTo.forEach(id => {
+          if (id) formData.append('assignedTo', id);
+        });
+      } else {
+        formData.append('assignedTo', data.assignedTo);
+      }
+    }
+
+    if (data.file) {
+      formData.append('file', data.file);
+    }
+
+    const response = await fetch(`${API_BASE_URL}/hod/tasks`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${token}` },
+      body: formData
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.message || 'Failed to assign task');
+    }
+    return response.json();
+  }
+
+  static async updateHODTaskStatus(token, taskId, data) {
+    const response = await fetch(`${API_BASE_URL}/hod/tasks/${taskId}/status`, {
+      method: 'PATCH',
+      headers: { 
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}` 
+      },
+      body: JSON.stringify(data)
+    });
+    if (!response.ok) throw new Error('Failed to update task status');
+    return response.json();
+  }
+
+  static async getHODDeptUsers(token) {
+    const response = await fetch(`${API_BASE_URL}/hod/dept-users`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!response.ok) throw new Error('Failed to fetch department users');
+    return response.json();
+  }
+
   static async createAdmin(adminData) {
     const response = await fetch(`${API_BASE_URL}/admin/create`, {
       method: 'POST',
@@ -570,80 +719,35 @@ class ApiService {
     return response.json();
   }
 
-  static async get(endpoint, token = null) {
-    const headers = {
-      'Content-Type': 'application/json',
-    };
-
-    // Add authorization header only if token is provided
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-      headers,
+  static async getStudentTimetable(token, queries = {}) {
+    const params = new URLSearchParams(queries);
+    const response = await fetch(`${API_BASE_URL}/teacher/student/timetable?${params}`, {
+      headers: { 'Authorization': `Bearer ${token}` }
     });
-
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'API request failed');
+      const err = await response.json();
+      throw new Error(err.message || 'Failed to fetch timetable');
     }
-
     return response.json();
   }
 
-  static async post(endpoint, data, token) {
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+  static async payFeeOnline(token, data) {
+    const response = await fetch(`${API_BASE_URL}/fee/pay-online`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
       },
-      body: JSON.stringify(data),
+      body: JSON.stringify(data)
     });
-
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'API request failed');
+      const err = await response.json();
+      throw new Error(err.message || 'Payment failed');
     }
-
     return response.json();
   }
 
-  static async put(endpoint, data, token) {
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-      method: 'PUT',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(data),
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'API request failed');
-    }
-
-    return response.json();
-  }
-
-  static async delete(endpoint, token) {
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-      method: 'DELETE',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'API request failed');
-    }
-
-    return response.json();
-  }
+  // Redundant generic methods removed. Use the unified ones at the top.
   // ======================== TEACHER MODULE ========================
 
   // Assignments
@@ -703,7 +807,15 @@ class ApiService {
     return response.json();
   }
 
-  // Attendance
+  static async teacherSubmitAssignmentForStudent(token, assignmentId, studentId, data) {
+    const response = await fetch(`${API_BASE_URL}/teacher/assignments/${assignmentId}/submit/${studentId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify(data)
+    });
+    if (!response.ok) { const e = await response.json(); throw new Error(e.message || 'Failed to submit assignment'); }
+    return response.json();
+  }
   static async markAttendance(token, data) {
     const response = await fetch(`${API_BASE_URL}/teacher/attendance`, {
       method: 'POST',
@@ -844,6 +956,36 @@ class ApiService {
       headers: { 'Authorization': `Bearer ${token}` }
     });
     if (!response.ok) throw new Error('Failed to fetch notifications');
+    return response.json();
+  }
+
+  static async getMyTasks(token, isStudent = false) {
+    const endpoint = isStudent ? '/teacher/student/hod-tasks' : '/teacher/tasks';
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!response.ok) throw new Error('Failed to fetch tasks');
+    return response.json();
+  }
+
+  static async submitHODTask(token, id, data, isStudent = false) {
+    const endpoint = isStudent ? `/teacher/student/hod-tasks/${id}/submit` : `/teacher/tasks/${id}/submit`;
+    
+    const formData = new FormData();
+    if (data.content) formData.append('content', data.content);
+    if (data.file) formData.append('file', data.file);
+
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'PUT',
+      headers: { 
+        'Authorization': `Bearer ${token}`
+      },
+      body: formData
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.message || 'Failed to submit task');
+    }
     return response.json();
   }
 }

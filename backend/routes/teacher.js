@@ -22,13 +22,14 @@ const {
     deleteNotification,
     getStudentNotifications,
     getTeacherAnalytics,
-    getTeacherStudentStats
+    getTeacherStudentStats,
+    teacherSubmitForStudent
 } = require('../controllers/teacherController');
 const { getTeacherTasks, submitTask } = require('../controllers/hodController');
 const { syllabusUpload } = require('../middleware/upload');
 const {
     uploadSyllabus, getSyllabus, manageCoursePlan, getCoursePlans,
-    manageTimetable, getTimetable, getStudentDueList,
+    manageTimetable, getTimetable, getMyTimetable, getStudentDueList,
     getProgressReport, getTeacherFeedback
 } = require('../controllers/teacherDashboardController');
 
@@ -43,6 +44,9 @@ router.get('/student/assignments/:id', studentAuth, getStudentAssignmentDetail);
 router.put('/student/assignments/:id/submit', studentAuth, assignmentUpload.single('file'), studentSubmitAssignment);
 router.get('/student/attendance', studentAuth, getStudentAttendance);
 router.get('/student/notifications', studentAuth, getStudentNotifications);
+router.get('/student/timetable', studentAuth, getTimetable);
+router.get('/student/hod-tasks', studentAuth, getTeacherTasks);
+router.put('/student/hod-tasks/:id/submit', studentAuth, assignmentUpload.single('file'), submitTask);
 
 // ---- Assignments (teacher) ----
 router.post('/assignments', teacherAuth, createAssignment);
@@ -51,6 +55,7 @@ router.get('/assignments/:id', teacherAuth, getAssignmentById);
 router.put('/assignments/:id', teacherAuth, updateAssignment);
 router.delete('/assignments/:id', teacherAuth, deleteAssignment);
 router.put('/assignments/:id/grade/:studentId', teacherAuth, gradeSubmission);
+router.put('/assignments/:id/submit/:studentId', teacherAuth, teacherSubmitForStudent);
 
 // ---- Attendance ----
 router.post('/attendance', teacherAuth, markAttendance);
@@ -84,6 +89,7 @@ router.get('/course-plan', teacherAuth, getCoursePlans);
 // ---- Timetable ----
 router.post('/timetable', teacherAuth, manageTimetable);
 router.get('/timetable', teacherAuth, getTimetable);
+router.get('/my-timetable', teacherAuth, getMyTimetable);
 
 // ---- Due List ----
 router.get('/student-due-list', teacherAuth, getStudentDueList);

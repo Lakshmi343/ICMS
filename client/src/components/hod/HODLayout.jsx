@@ -11,7 +11,10 @@ import {
     X,
     Briefcase,
     FileCheck,
-    Clock
+    Clock,
+    Award,
+    CreditCard,
+    Megaphone
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -28,8 +31,11 @@ const HODLayout = () => {
 
     const navItems = [
         { path: '/hod/dashboard', icon: LayoutDashboard, label: 'Overview' },
+        { path: '/hod/announcements', icon: Megaphone, label: 'Announcements' },
         { path: '/hod/faculty', icon: Users, label: 'Faculty Management' },
+        { path: '/hod/semester-registrations', icon: Award, label: 'Semester Registration' },
         { path: '/hod/timetable', icon: Clock, label: 'Timetable Management' },
+        { path: '/hod/tasks', icon: FileCheck, label: 'Departmental Tasks' },
         { path: '/hod/academics', icon: BookOpen, label: 'Academic Monitoring' },
         { path: '/hod/performance', icon: BarChart2, label: 'Student Performance' },
         { path: '/hod/study-notes', icon: BookOpen, label: 'Study Notes' },

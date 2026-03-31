@@ -9,7 +9,8 @@ import {
     LogOut,
     Menu,
     X,
-    Building
+    Building,
+    Megaphone
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -26,6 +27,7 @@ const PlacementLayout = () => {
 
     const navItems = [
         { path: '/placement/dashboard', icon: LayoutDashboard, label: 'Overview' },
+        { path: '/placement/announcements', icon: Megaphone, label: 'Announcements' },
         { path: '/placement/jobs', icon: Briefcase, label: 'Job Postings' },
         { path: '/placement/applications', icon: FileText, label: 'Applications' },
         { path: '/placement/students', icon: Users, label: 'Student Database' },

@@ -9,7 +9,8 @@ import {
     LogOut,
     Menu,
     X,
-    School
+    School,
+    Megaphone
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -26,6 +27,7 @@ const PrincipalLayout = () => {
 
     const navItems = [
         { path: '/principal/dashboard', icon: LayoutDashboard, label: 'Executive Overview' },
+        { path: '/principal/announcements', icon: Megaphone, label: 'Announcements' },
         { path: '/principal/departments', icon: Building2, label: 'Department Reports' },
         { path: '/principal/faculty', icon: Users, label: 'Faculty Performance' },
         { path: '/principal/students', icon: BarChart, label: 'Student Analytics' },

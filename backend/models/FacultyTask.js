@@ -40,6 +40,10 @@ const facultyTaskSchema = new mongoose.Schema({
         fileName: { type: String },
         submittedAt: { type: Date }
     },
+    attachment: {
+        fileUrl: { type: String },
+        fileName: { type: String }
+    },
     feedback: {
         type: String
     }

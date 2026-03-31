@@ -1,3 +1,5 @@
+
+
 import React, { useState, useEffect } from 'react';
 import { Calendar, Bell, MessageSquare, Plus, Edit, Trash2, Save, X, Clock, AlertCircle, CheckCircle, Filter, Utensils, Star, TrendingUp, Users, Home, Settings } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -9,21 +11,13 @@ const ComprehensiveHostelManagement = () => {
     const [activeTab, setActiveTab] = useState('menu');
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState({ type: '', text: '' });
-
-    // Menu state
     const [weeklyMenu, setWeeklyMenu] = useState({});
     const [editingMenu, setEditingMenu] = useState({});
-
-    // Announcements state
     const [announcements, setAnnouncements] = useState([]);
     const [editingAnnouncement, setEditingAnnouncement] = useState(null);
     const [showAnnouncementForm, setShowAnnouncementForm] = useState(false);
-
-    // Complaints state
     const [complaints, setComplaints] = useState([]);
     const [complaintFilter, setComplaintFilter] = useState('all');
-
-    // Form states
     const [announcementForm, setAnnouncementForm] = useState({
         title: '',
         message: '',
@@ -569,6 +563,7 @@ const ComprehensiveHostelManagement = () => {
                                                     placeholder="Expiry Date (optional)"
                                                     value={announcementForm.expiresAt}
                                                     onChange={(e) => setAnnouncementForm({...announcementForm, expiresAt: e.target.value})}
+                                                    min={new Date().toISOString().split('T')[0] + 'T00:00'}
                                                     className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                                                 />
                                                 <div className="flex gap-3">

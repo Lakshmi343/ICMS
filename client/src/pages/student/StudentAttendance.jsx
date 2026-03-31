@@ -252,13 +252,13 @@ const StudentAttendance = () => {
                                 const dateKey = date.toISOString().split('T')[0];
                                 const dayRecords = attendanceHistory.filter(h => new Date(h.date).toISOString().split('T')[0] === dateKey);
                                 const isToday = new Date().toDateString() === date.toDateString();
-                                const presentCount = dayRecords.filter(r => r.status === 'Present').length;
+                                const presentCount = dayRecords.filter(r => r.status === 'Present' || r.status === 'Late').length;
                                 const totalCount = dayRecords.length;
 
                                 return (
                                     <div
                                         key={i}
-                                        className={`relative h-28 rounded-[32px] border-2 transition-all p-4 ${totalCount > 0 ? (presentCount === totalCount ? 'bg-emerald-50 border-emerald-100' : 'bg-amber-50 border-amber-100') : 'bg-slate-50 border-slate-50'
+                                        className={`relative h-28 rounded-[32px] border-2 transition-all p-4 ${totalCount > 0 ? (presentCount / totalCount >= 0.75 ? 'bg-emerald-50 border-emerald-100' : 'bg-amber-50 border-amber-100') : 'bg-slate-50 border-slate-50'
                                             } ${isToday ? 'border-primary-500 bg-white ring-4 ring-primary-50' : ''}`}
                                     >
                                         <span className={`text-xl font-black ${totalCount > 0 ? 'text-slate-800' : 'text-slate-300'}`}>{date.getDate()}</span>
@@ -268,7 +268,7 @@ const StudentAttendance = () => {
                                                     {[...Array(6)].map((_, pi) => {
                                                         const pRec = dayRecords.find(r => r.period === pi + 1);
                                                         return (
-                                                            <div key={pi} className={`w-1.5 h-1.5 rounded-full ${!pRec ? 'bg-slate-200' : pRec.status === 'Present' ? 'bg-emerald-500' : 'bg-rose-500'
+                                                            <div key={pi} className={`w-1.5 h-1.5 rounded-full ${!pRec ? 'bg-slate-200' : (pRec.status === 'Present' || pRec.status === 'Late') ? 'bg-emerald-500' : 'bg-rose-500'
                                                                 }`} />
                                                         );
                                                     })}

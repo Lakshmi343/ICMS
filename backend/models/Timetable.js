@@ -9,7 +9,17 @@ const timetableSchema = new mongoose.Schema({
     course: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Course',
-        required: true
+        required: false // Optional for teacher-centric views
+    },
+    teacher: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        required: true // Required for both teacher and class views
+    },
+    subject: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Subject',
+        required: false
     },
     year: {
         type: Number,
@@ -19,42 +29,32 @@ const timetableSchema = new mongoose.Schema({
         type: String,
         required: true
     },
+    day: {
+        type: String,
+        enum: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+        required: true
+    },
+    period: {
+        type: Number,
+        enum: [1, 2, 3, 4, 5, 6],
+        required: true
+    },
+    startTime: {
+        type: String, // format "HH:mm"
+        required: false
+    },
+    endTime: {
+        type: String, // format "HH:mm"
+        required: false
+    },
+    room: {
+        type: String
+    },
     type: {
         type: String,
         enum: ['Regular', 'Special'],
         default: 'Regular'
     },
-    schedule: [{
-        day: {
-            type: String,
-            enum: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
-            required: true
-        },
-        period: {
-            type: Number,
-            enum: [1, 2, 3, 4, 5, 6],
-            required: true
-        },
-        startTime: {
-            type: String, // format "HH:mm"
-            required: true
-        },
-        endTime: {
-            type: String, // format "HH:mm"
-            required: true
-        },
-        subject: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: 'Subject'
-        },
-        teacher: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: 'User'
-        },
-        room: {
-            type: String
-        }
-    }],
     isActive: {
         type: Boolean,
         default: true
@@ -67,7 +67,8 @@ const timetableSchema = new mongoose.Schema({
     timestamps: true
 });
 
-// Ensure a single timetable per class/type
-timetableSchema.index({ department: 1, course: 1, year: 1, semester: 1, type: 1 }, { unique: true });
+// Ensure a single assignment per teacher/period OR per class/period
+// We'll use a more flexible index for now to resolve existing conflicts
+timetableSchema.index({ department: 1, teacher: 1, year: 1, semester: 1, day: 1, period: 1, type: 1 }, { unique: true });
 
 module.exports = mongoose.model('Timetable', timetableSchema);

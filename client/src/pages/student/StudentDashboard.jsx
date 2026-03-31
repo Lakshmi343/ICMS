@@ -6,8 +6,9 @@ import {
   BookOpen, Award, TrendingUp, Calendar, Clock, ArrowUpRight,
   CheckCircle, AlertCircle, Activity, DollarSign, FileText,
   Megaphone, Briefcase, ChevronRight, User, Bell, Send,
-  Users, Target, BarChart3
+  Users, Target, BarChart3, MapPin
 } from 'lucide-react';
+import PendingTasks from '../../components/common/PendingTasks';
 
 const StudentDashboard = () => {
   const { user, token } = useAuth();
@@ -23,7 +24,8 @@ const StudentDashboard = () => {
     fees: [],
     assignments: [],
     attendanceData: [],
-    internalMarks: []
+    internalMarks: [],
+    timetable: null
   });
 
   useEffect(() => {
@@ -40,30 +42,36 @@ const StudentDashboard = () => {
       const params = new URLSearchParams();
       if (user?.department?._id || user?.department) params.append('department', user.department._id || user.department);
       if (user?.year) params.append('year', user.year);
-      if (user?.semester) params.append('semester', user.semester.toString().replace('Semester ', ''));
+      if (user?.semester) {
+        const semesterStr = user.semester.toString().includes('Semester') ? user.semester : `Semester ${user.semester}`;
+        params.append('semester', semesterStr);
+      }
       if (user?.course?._id || user?.course) params.append('course', user.course._id || user.course);
 
       const filterObj = Object.fromEntries(params.entries());
 
-      const [feesRes, examsRes, notesRes, announcementsRes, vacanciesRes, assignmentsRes, attendanceRes, marksRes] = await Promise.all([
+      const [feesRes, examsRes, notesRes, announcementsRes, vacanciesRes, assignmentsRes, attendanceRes, marksRes, timetableRes] = await Promise.allSettled([
         ApiService.getMyFees(token, filterObj).catch(() => ({ feePayments: [] })),
         ApiService.get(`/exams/student/exams?${params.toString()}`, token).catch(() => ({ data: [] })),
         ApiService.getStudentNotes(token, filterObj).catch(() => ({ notes: [] })),
-        ApiService.get('/hostel/announcements', token).catch(() => ({ data: [] })),
+        ApiService.get('/announcements', token).catch(() => ({ data: [] })),
         ApiService.get('/vacancies?isActive=true', token).catch(() => ({ data: [] })),
         ApiService.getStudentAssignments(token).catch(() => ({ data: [] })),
         ApiService.get(`/attendance/student/${user._id}?year=${new Date().getFullYear()}`, token).catch(() => ({ data: [] })),
-        ApiService.get(`/marks/student/${user._id}`, token).catch(() => ({ data: [] }))
+        ApiService.get(`/marks/student/${user._id}`, token).catch(() => ({ data: [] })),
+        ApiService.getStudentTimetable(token, filterObj).catch(() => ({ data: null }))
       ]);
 
-      const fees = feesRes.feePayments || [];
-      const exams = examsRes.data || [];
-      const notes = notesRes.notes || [];
-      const announcements = announcementsRes.data || [];
-      const vacancies = vacanciesRes.data || [];
-      const assignments = assignmentsRes.data || [];
-      const attendanceData = attendanceRes.data || [];
-      const internalMarks = marksRes.data || [];
+      const fees = feesRes.status === 'fulfilled' ? feesRes.value?.feePayments || [] : [];
+      const exams = examsRes.status === 'fulfilled' ? examsRes.value?.data || [] : [];
+      const notes = notesRes.status === 'fulfilled' ? notesRes.value?.notes || [] : [];
+      const announcements = announcementsRes.status === 'fulfilled' ? announcementsRes.value?.data || [] : [];
+      const vacancies = vacanciesRes.status === 'fulfilled' ? vacanciesRes.value?.data || [] : [];
+      const assignments = assignmentsRes.status === 'fulfilled' ? assignmentsRes.value?.data || [] : [];
+      const attendanceData = attendanceRes.status === 'fulfilled' ? attendanceRes.value?.data || [] : [];
+      const attendanceStats = attendanceRes.status === 'fulfilled' ? attendanceRes.value?.stats || { overall: { percentage: 0 }, monthly: { percentage: 0 } } : { overall: { percentage: 0 }, monthly: { percentage: 0 } };
+      const internalMarks = marksRes.status === 'fulfilled' ? marksRes.value?.data || [] : [];
+      const timetable = timetableRes.status === 'fulfilled' ? timetableRes.value?.data || null : null;
 
       const pendingAssignments = assignments.filter(a => !a.mySubmission || a.mySubmission.status === 'Pending');
       const overdueAssignments = pendingAssignments.filter(a => new Date(a.dueDate) < new Date());
@@ -73,10 +81,8 @@ const StudentDashboard = () => {
       today.setHours(0, 0, 0, 0);
       const upcomingExams = exams.filter(e => new Date(e.examDate) >= today).sort((a, b) => new Date(a.examDate) - new Date(b.examDate));
 
-      // Calculate overall attendance percentage
-      const overallAttendance = attendanceData.length > 0 
-        ? Math.round((attendanceData.filter(a => a.status === 'Present').length / attendanceData.length) * 100)
-        : 0;
+      // Use backend-calculated overall attendance percentage
+      const overallAttendance = attendanceStats.overall?.percentage || 0;
 
       // Calculate total internal marks
       const totalInternalMarks = internalMarks.reduce((sum, mark) => sum + (mark.marksObtained || 0), 0);
@@ -141,7 +147,9 @@ const StudentDashboard = () => {
         fees,
         assignments: assignments.slice(0, 5),
         attendanceData,
-        internalMarks
+        attendanceStats,
+        internalMarks,
+        timetable
       });
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
@@ -149,6 +157,15 @@ const StudentDashboard = () => {
       setLoading(false);
     }
   };
+
+  const todaySchedule = useMemo(() => {
+    if (!dashboardData.timetable?.schedule) return [];
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const todayDay = days[new Date().getDay()];
+    return dashboardData.timetable.schedule
+      .filter(slot => slot.day === todayDay && slot.subject)
+      .sort((a, b) => a.period - b.period);
+  }, [dashboardData.timetable]);
 
   const colorMap = {
     blue: { card: 'bg-blue-50/80', icon: 'bg-blue-100 text-blue-600', badge: 'bg-blue-100 text-blue-700', num: 'text-blue-700' },
@@ -222,7 +239,7 @@ const StudentDashboard = () => {
 
       {/* ── Attendance & Internal Marks ─────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        
+
         {/* Attendance Section */}
         <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="p-7 border-b border-slate-100 flex justify-between items-center">
@@ -239,7 +256,7 @@ const StudentDashboard = () => {
               View All <ChevronRight className="w-4 h-4" />
             </button>
           </div>
-          
+
           {dashboardData.attendanceData.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-slate-400">
               <Users className="w-12 h-12 mb-3 opacity-30" />
@@ -254,7 +271,7 @@ const StudentDashboard = () => {
                   const currentMonth = new Date().getMonth();
                   const currentYear = new Date().getFullYear();
                   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-                  
+
                   // Get last 6 months data
                   const monthlyData = [];
                   for (let i = 5; i >= 0; i--) {
@@ -264,11 +281,11 @@ const StudentDashboard = () => {
                       const date = new Date(a.date);
                       return date.getMonth() === monthIndex && date.getFullYear() === year;
                     });
-                    
+
                     const totalDays = monthAttendance.length;
-                    const presentDays = monthAttendance.filter(a => a.status === 'Present').length;
+                    const presentDays = monthAttendance.filter(a => a.status === 'Present' || a.status === 'Late').length;
                     const percentage = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : 0;
-                    
+
                     monthlyData.push({
                       month: monthNames[monthIndex],
                       percentage,
@@ -276,15 +293,14 @@ const StudentDashboard = () => {
                       totalDays
                     });
                   }
-                  
+
                   return monthlyData.slice(0, 4).map((data, index) => (
                     <div key={index} className="bg-slate-50 rounded-xl p-4 border border-slate-100">
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-sm font-semibold text-slate-700">{data.month}</span>
-                        <span className={`text-lg font-bold ${
-                          data.percentage >= 75 ? 'text-emerald-600' : 
+                        <span className={`text-lg font-bold ${data.percentage >= 75 ? 'text-emerald-600' :
                           data.percentage >= 60 ? 'text-amber-600' : 'text-red-600'
-                        }`}>
+                          }`}>
                           {data.percentage}%
                         </span>
                       </div>
@@ -292,11 +308,10 @@ const StudentDashboard = () => {
                         {data.presentDays}/{data.totalDays} days present
                       </div>
                       <div className="w-full bg-slate-200 rounded-full h-1.5 mt-2">
-                        <div 
-                          className={`h-1.5 rounded-full ${
-                            data.percentage >= 75 ? 'bg-emerald-500' : 
+                        <div
+                          className={`h-1.5 rounded-full ${data.percentage >= 75 ? 'bg-emerald-500' :
                             data.percentage >= 60 ? 'bg-amber-500' : 'bg-red-500'
-                          }`}
+                            }`}
                           style={{ width: `${data.percentage}%` }}
                         ></div>
                       </div>
@@ -304,7 +319,7 @@ const StudentDashboard = () => {
                   ));
                 })()}
               </div>
-              
+
               {/* Overall Stats */}
               <div className="bg-emerald-50 rounded-xl p-4 border border-emerald-100">
                 <div className="flex items-center justify-between">
@@ -314,10 +329,10 @@ const StudentDashboard = () => {
                   </div>
                   <div className="text-right">
                     <p className="text-2xl font-bold text-emerald-700">
-                      {Math.round((dashboardData.attendanceData.filter(a => a.status === 'Present').length / dashboardData.attendanceData.length) * 100)}%
+                      {dashboardData.attendanceStats?.overall?.percentage || 0}%
                     </p>
                     <p className="text-xs text-emerald-600">
-                      {dashboardData.attendanceData.filter(a => a.status === 'Present').length} of {dashboardData.attendanceData.length} days
+                      {dashboardData.attendanceStats?.overall?.present || 0} of {dashboardData.attendanceStats?.overall?.total || 0} sessions
                     </p>
                   </div>
                 </div>
@@ -342,7 +357,7 @@ const StudentDashboard = () => {
               View All <ChevronRight className="w-4 h-4" />
             </button>
           </div>
-          
+
           {dashboardData.internalMarks.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-slate-400">
               <Target className="w-12 h-12 mb-3 opacity-30" />
@@ -364,13 +379,13 @@ const StudentDashboard = () => {
                       {dashboardData.internalMarks.reduce((sum, mark) => sum + (mark.maxMarks || 0), 0)}
                     </p>
                     <p className="text-xs text-blue-600">
-                      {Math.round((dashboardData.internalMarks.reduce((sum, mark) => sum + (mark.marksObtained || 0), 0) / 
-                      dashboardData.internalMarks.reduce((sum, mark) => sum + (mark.maxMarks || 0), 0)) * 100)}%
+                      {Math.round((dashboardData.internalMarks.reduce((sum, mark) => sum + (mark.marksObtained || 0), 0) /
+                        dashboardData.internalMarks.reduce((sum, mark) => sum + (mark.maxMarks || 0), 0)) * 100)}%
                     </p>
                   </div>
                 </div>
               </div>
-              
+
               {/* Subject-wise Marks */}
               <div className="space-y-3">
                 {dashboardData.internalMarks.slice(0, 4).map((mark, index) => {
@@ -385,10 +400,9 @@ const StudentDashboard = () => {
                       </div>
                       <div className="text-right">
                         <p className="font-bold text-slate-700">{mark.marksObtained}/{mark.maxMarks}</p>
-                        <p className={`text-xs font-medium ${
-                          percentage >= 75 ? 'text-emerald-600' : 
+                        <p className={`text-xs font-medium ${percentage >= 75 ? 'text-emerald-600' :
                           percentage >= 60 ? 'text-amber-600' : 'text-red-600'
-                        }`}>
+                          }`}>
                           {percentage}%
                         </p>
                       </div>
@@ -396,10 +410,10 @@ const StudentDashboard = () => {
                   );
                 })}
               </div>
-              
+
               {dashboardData.internalMarks.length > 4 && (
                 <div className="text-center mt-4">
-                  <button 
+                  <button
                     onClick={() => navigate('/student/internal-marks')}
                     className="text-blue-600 hover:text-blue-800 text-sm font-medium"
                   >
@@ -410,6 +424,64 @@ const StudentDashboard = () => {
             </div>
           )}
         </div>
+      </div>
+
+      {/* ── Today's Schedule ──────────────────────────────── */}
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-7 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2.5">
+              <div className="w-8 h-8 bg-indigo-100 rounded-xl flex items-center justify-center">
+                <Clock className="w-4 h-4 text-indigo-600" />
+              </div>
+              Today's Schedule
+            </h2>
+            <p className="text-slate-500 text-sm mt-1">Your classes for {new Date().toLocaleDateString('en-US', { weekday: 'long' })}</p>
+          </div>
+        </div>
+        
+        {!dashboardData.timetable ? (
+          <div className="flex flex-col items-center justify-center py-12 text-slate-400">
+            <Calendar className="w-12 h-12 mb-3 opacity-30" />
+            <p className="font-semibold text-center">No timetable published for your class yet.</p>
+          </div>
+        ) : todaySchedule.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-12 text-slate-400">
+            <Calendar className="w-12 h-12 mb-3 opacity-30" />
+            <p className="font-semibold text-center">No classes scheduled for today.</p>
+            <p className="text-sm mt-1">Enjoy your day off!</p>
+          </div>
+        ) : (
+          <div className="p-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+              {todaySchedule.map((slot, index) => (
+                <div key={index} className="bg-slate-50 rounded-2xl p-4 border border-slate-100 hover:border-indigo-300 hover:shadow-md transition-all group">
+                  <div className="flex justify-between items-start mb-3">
+                    <span className="w-8 h-8 bg-white rounded-lg flex items-center justify-center text-xs font-black text-slate-700 shadow-sm border border-slate-100">
+                      {slot.period}
+                    </span>
+                    <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-1 rounded-md">
+                      {slot.startTime}
+                    </span>
+                  </div>
+                  <h4 className="font-bold text-slate-900 text-sm mb-1 truncate group-hover:text-indigo-600 transition-colors">
+                    {slot.subject?.name || 'Subject'}
+                  </h4>
+                  <div className="space-y-1">
+                    <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                      <User className="w-3 h-3" /> {slot.teacher?.name || 'Faculty'}
+                    </p>
+                    {slot.room && (
+                      <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                        <MapPin className="w-3 h-3" /> Room {slot.room}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ── Main Content Grid ───────────────────────────────── */}
@@ -497,6 +569,11 @@ const StudentDashboard = () => {
 
       {/* ── Bottom Row ──────────────────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+        {/* HOD Tasks */}
+        <div className="lg:col-span-1">
+          <PendingTasks isStudent={true} />
+        </div>
 
         {/* Recent Activity */}
         <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">

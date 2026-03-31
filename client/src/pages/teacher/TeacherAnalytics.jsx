@@ -182,7 +182,6 @@ export default function TeacherAnalytics() {
             {/* ── Stat cards ── */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
                 <StatCard icon={FileText} label="Total Assignments" value={summary.totalAssignments} sub="Created by you" from="from-indigo-600" to="to-purple-700" />
-                <StatCard icon={CheckCircle} label="Avg Submission Rate" value={`${summary.overallSubmissionRate}%`} sub="Across all assignments" from="from-emerald-500" to="to-teal-600" />
                 <StatCard icon={Award} label="Internal Exams" value={summary.totalExams} sub="Conducted so far" from="from-purple-600" to="to-violet-700" />
                 <StatCard icon={ClipboardListIcon} label="Attendance Sessions" value={summary.totalAttendanceSessions} sub="Classes marked" from="from-amber-500" to="to-orange-600" />
             </div>
@@ -242,18 +241,9 @@ export default function TeacherAnalytics() {
                                                     Due {new Date(a.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                                                 </p>
                                             </div>
-                                            {/* Donut */}
-                                            <div className="relative shrink-0">
-                                                <DonutRing value={a.submissionRate} size={64} stroke={7} color={donutColor(a.submissionRate)} />
-                                                <span className="absolute inset-0 flex items-center justify-center text-sm font-black text-gray-800">
-                                                    {a.submissionRate}%
-                                                </span>
-                                            </div>
                                         </div>
 
-                                        <Bar value={a.submissionRate} colorClass={barColor(a.submissionRate)} />
-
-                                        <div className="flex gap-5 mt-3 text-xs">
+                                        <div className="flex gap-5 mt-3 text-xs border-t border-gray-50 pt-3">
                                             <span className="flex items-center gap-1.5 font-semibold text-emerald-600">
                                                 <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
                                                 {a.graded} graded

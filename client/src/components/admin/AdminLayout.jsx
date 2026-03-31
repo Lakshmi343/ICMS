@@ -1,7 +1,3 @@
-
-
-
-
 import React, { useState } from 'react';
 import { NavLink, useNavigate, Outlet } from 'react-router-dom';
 import { BarChart3, Users, BookOpen, GraduationCap, Settings, LogOut, LayoutDashboard, ChevronRight, UserCheck, ClipboardList, CreditCard, PieChart, Menu, X, Bell, Home, Briefcase, Megaphone, Book } from 'lucide-react';
@@ -42,12 +38,13 @@ const AdminLayout = () => {
         { to: '/admin/announcements', icon: Megaphone, label: 'Announcements' },
         { to: '/admin/subjects', icon: Book, label: 'Subjects' },
         { to: '/admin/reports', icon: BarChart3, label: 'Reports & Analytics' },
+        { to: '/admin/fee-reports', icon: ClipboardList, label: 'Fee Reports' },
         { to: '/admin/settings', icon: Settings, label: 'Settings' },
     ];
 
     const menuItems = allMenuItems.filter(item => {
         if (user.role === 'Accounts') {
-            return ['Overview', 'Fee Management', 'Settings'].includes(item.label);
+            return ['Overview', 'Fee Management', 'Fee Reports', 'Settings'].includes(item.label);
         }
         return true;
     });

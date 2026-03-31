@@ -381,6 +381,7 @@ const AdminHostelMangmeent = () => {
                                             type="datetime-local"
                                             value={announcementForm.expiresAt}
                                             onChange={(e) => setAnnouncementForm({ ...announcementForm, expiresAt: e.target.value })}
+                                            min={new Date().toISOString().split('T')[0] + 'T00:00'}
                                             className="px-4 py-2 border border-gray-300 rounded-lg"
                                         />
                                     </div>

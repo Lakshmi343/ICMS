@@ -1,8 +1,10 @@
+const mongoose = require('mongoose');
 const { validationResult } = require('express-validator');
 const Admin = require('../models/Admin');
 const User = require('../models/User');
 const FeePayment = require('../models/FeePayment');
 const Department = require('../models/Department');
+const SystemSetting = require('../models/SystemSetting');
 
 
 const getDashboardStats = async (req, res) => {
@@ -123,16 +125,51 @@ const getMatchingStudentsCount = async (req, res) => {
       degreeType, department, course, year, semester
     });
 
-    const count = await User.countDocuments({
-      role: 'Student',
-      degree: degreeType?._id || degreeType,
-      department: department?._id || department,
-      course: course?._id || course,
-      year: { $in: [Number(year), year?.toString()] },
-      semester: { $in: [semester, `Semester ${semester}`, semester?.toString().replace('Semester ', '')] },
-      status: 'Active'
-    });
+    const query = { role: 'Student', status: 'Active' };
 
+    if (degreeType) {
+      const id = degreeType?._id || degreeType;
+      if (mongoose.Types.ObjectId.isValid(id)) {
+        query.degree = id;
+      }
+    }
+
+    if (department) {
+      const deptArray = Array.isArray(department) ? department : [department];
+      const validDepts = deptArray.filter(id => mongoose.Types.ObjectId.isValid(id));
+      if (validDepts.length > 0) {
+        query.department = { $in: validDepts };
+      }
+    }
+
+    if (course) {
+      const courseArray = Array.isArray(course) ? course : [course];
+      const validCourses = courseArray.filter(id => mongoose.Types.ObjectId.isValid(id));
+      if (validCourses.length > 0) {
+        query.course = { $in: validCourses };
+      }
+    }
+
+    if (year) {
+      const yearArray = Array.isArray(year) ? year.map(Number) : [Number(year)];
+      query.year = { $in: yearArray };
+    }
+
+    if (semester) {
+      const semStr = semester.toString().replace('Semester ', '').trim();
+      query.semester = {
+        $in: [
+          semester,
+          `Semester ${semester}`,
+          semStr,
+          `Semester ${semStr}`
+        ]
+      };
+    }
+
+    console.log('Generated Query:', JSON.stringify(query, null, 2));
+
+    const count = await User.countDocuments(query);
     console.log(`Found ${count} matching students`);
 
     res.json({
@@ -366,6 +403,65 @@ const deleteAdmin = async (req, res) => {
   }
 };
 
+// @desc    Get fee creation setting status
+// @route   GET /api/admin/settings/fee-creation
+// @access  Private/Admin
+const getFeeCreationStatus = async (req, res) => {
+  try {
+    let setting = await SystemSetting.findOne({ key: 'feeCreationEnabled' });
+    if (!setting) {
+      setting = await SystemSetting.create({
+        key: 'feeCreationEnabled',
+        value: true,
+        description: 'Enable or disable fee creation by Accounts users'
+      });
+    }
+    
+    res.json({
+      success: true,
+      enabled: setting.value
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: 'Server error',
+      error: error.message
+    });
+  }
+};
+
+// @desc    Toggle fee creation setting
+// @route   PUT /api/admin/settings/fee-creation
+// @access  Private/Admin
+const toggleFeeCreation = async (req, res) => {
+  try {
+    const { enabled } = req.body;
+    
+    let setting = await SystemSetting.findOne({ key: 'feeCreationEnabled' });
+    if (!setting) {
+      setting = new SystemSetting({
+        key: 'feeCreationEnabled',
+        description: 'Enable or disable fee creation by Accounts users'
+      });
+    }
+    
+    setting.value = enabled === true || enabled === 'true';
+    await setting.save();
+    
+    res.json({
+      success: true,
+      message: `Fee creation has been ${setting.value ? 'enabled' : 'disabled'}`,
+      enabled: setting.value
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: 'Server error',
+      error: error.message
+    });
+  }
+};
+
 module.exports = {
   getDashboardStats,
   getReportsAnalytics,
@@ -374,5 +470,7 @@ module.exports = {
   getAdmins,
   updateAdminProfile,
   changeAdminPassword,
-  deleteAdmin
+  deleteAdmin,
+  getFeeCreationStatus,
+  toggleFeeCreation
 };

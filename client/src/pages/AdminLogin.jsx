@@ -104,23 +104,13 @@ const AdminLogin = () => {
             Administrator Access
           </p>
           <div className="space-y-1">
-            <p className="text-xs text-gray-400">
-              Looking for user login? <a href="/login" className="text-blue-600 hover:text-blue-700">User Login</a>
-            </p>
-            <p className="text-xs text-gray-400">
-              First time? <a href="/setup" className="text-blue-600 hover:text-blue-700">Setup System</a>
-            </p>
+            
+          
           </div>
         </div>
 
         {/* Demo Credentials */}
-        <div className="mt-6 p-4 bg-gray-50 rounded-lg">
-          <p className="text-xs font-semibold text-gray-700 mb-2">Admin Credentials:</p>
-          <div className="space-y-1 text-xs text-gray-600">
-            <p><strong>Email:</strong> admin@icms.com</p>
-            <p><strong>Password:</strong> admin123</p>
-          </div>
-        </div>
+        
       </div>
     </div>
   );

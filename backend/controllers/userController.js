@@ -1,5 +1,6 @@
 const { validationResult } = require('express-validator');
 const User = require('../models/User');
+const { sendUserRegistrationEmail } = require('../services/emailService');
 
 
 const getUsers = async (req, res) => {
@@ -116,8 +117,17 @@ const createUser = async (req, res) => {
     let generatedStudentId = undefined;
     if (role === 'Student') {
       const currentYear = new Date().getFullYear();
-      const studentCount = await User.countDocuments({ role: 'Student' });
-      generatedStudentId = `STU${currentYear}${(studentCount + 1).toString().padStart(4, '0')}`;
+      const lastStudent = await User.findOne({
+        role: 'Student',
+        studentId: new RegExp(`^STU${currentYear}`)
+      }).sort({ studentId: -1 });
+
+      if (lastStudent && lastStudent.studentId) {
+        const lastSequence = parseInt(lastStudent.studentId.slice(-4));
+        generatedStudentId = `STU${currentYear}${(lastSequence + 1).toString().padStart(4, '0')}`;
+      } else {
+        generatedStudentId = `STU${currentYear}0001`;
+      }
     }
 
     const user = await User.create({
@@ -152,6 +162,11 @@ const createUser = async (req, res) => {
     }
 
     const userResponse = await User.findById(user._id).select('-password');
+
+    // Send email with login credentials
+    sendUserRegistrationEmail(userResponse, password).catch(err => {
+      console.error('Failed to send registration email:', err);
+    });
 
     res.status(201).json({
       success: true,

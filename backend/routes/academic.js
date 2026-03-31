@@ -15,7 +15,8 @@ const {
     createSubject,
     createSubjectsBulk,
     updateSubject,
-    deleteSubject
+    deleteSubject,
+    getTeacherSubjects
 } = require('../controllers/subjectController');
 
 const adminOrHOD = authorizeRoles('SuperAdmin', 'HOD');
@@ -34,6 +35,7 @@ router.post('/courses', [authMiddleware, adminOrHOD], createCourse);
 
 // Subjects
 router.get('/subjects', authMiddleware, getSubjects);
+router.get('/teacher-subjects/:teacherId', authMiddleware, getTeacherSubjects);
 router.post('/subjects', [authMiddleware, adminOrHOD], createSubject);
 router.post('/subjects/bulk', [authMiddleware, adminOrHOD], createSubjectsBulk);
 router.put('/subjects/:id', [authMiddleware, adminOrHOD], updateSubject);

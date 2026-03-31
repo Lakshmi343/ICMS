@@ -27,30 +27,56 @@ const TeacherInternalMarks = () => {
         date: new Date().toISOString().split('T')[0]
     });
 
-    useEffect(() => {
-        fetchMarksData();
-        fetchStudents();
-        fetchSubjects();
-    }, []);
+    const [activeDepartmentId, setActiveDepartmentId] = useState('');
 
-    const fetchMarksData = async () => {
+    useEffect(() => {
+        loadData();
+        fetchSubjects();
+    }, [user]);
+
+    const loadData = async () => {
         try {
             setLoading(true);
-            const response = await ApiService.get(`/marks/teacher/department?department=${user?.department?._id}`, token);
-            setMarks(response.data || []);
+            const deptId = user?.department?._id || user?.department;
+            const courseId = user?.course?._id || user?.course;
+            let currentDept = deptId;
+            let currentCourse = courseId;
+
+            let query = `department=${currentDept}`;
+            if (currentCourse) query += `&course=${currentCourse}`;
+
+            let studentsRes = await ApiService.get(`/attendance/department-students?${query}`, token);
+            let studentsList = studentsRes.data || [];
+
+            // If no students found, check if teacher has subjects assigned in another department
+            if (studentsList.length === 0 && user?.subjects?.length > 0) {
+                const firstSub = user.subjects[0];
+                const targetDept = firstSub?.department?._id || firstSub?.department || deptId;
+                const targetCourse = firstSub?.course?._id || firstSub?.course || courseId;
+
+                if (targetDept !== deptId || targetCourse !== courseId) {
+                    currentDept = targetDept;
+                    currentCourse = targetCourse;
+                    let subQuery = `department=${currentDept}`;
+                    if (currentCourse) subQuery += `&course=${currentCourse}`;
+                    studentsRes = await ApiService.get(`/attendance/department-students?${subQuery}`, token);
+                    studentsList = studentsRes.data || [];
+                }
+            }
+
+            setStudents(studentsList);
+            setActiveDepartmentId(currentDept);
+
+            // Fetch marks based on the resolved department and course
+            let marksQuery = `department=${currentDept}`;
+            if (currentCourse) marksQuery += `&course=${currentCourse}`;
+            const marksRes = await ApiService.get(`/marks/teacher/department?${marksQuery}`, token).catch(() => null);
+            setMarks(marksRes?.data || []);
+
         } catch (error) {
-            console.error('Failed to fetch marks data:', error);
+            console.error('Failed to load data:', error);
         } finally {
             setLoading(false);
-        }
-    };
-
-    const fetchStudents = async () => {
-        try {
-            const response = await ApiService.get(`/attendance/department-students?department=${user?.department?._id}`, token);
-            setStudents(response.data || []);
-        } catch (error) {
-            console.error('Failed to fetch students:', error);
         }
     };
 
@@ -70,7 +96,7 @@ const TeacherInternalMarks = () => {
                 ...formData,
                 marksObtained: parseInt(formData.marksObtained),
                 maxMarks: parseInt(formData.maxMarks),
-                department: user?.department?._id
+                department: activeDepartmentId || user?.department?._id
             };
 
             if (editingMark) {
@@ -90,7 +116,7 @@ const TeacherInternalMarks = () => {
                 maxMarks: '',
                 date: new Date().toISOString().split('T')[0]
             });
-            fetchMarksData();
+            loadData();
         } catch (error) {
             console.error('Failed to save marks:', error);
         }
@@ -112,10 +138,10 @@ const TeacherInternalMarks = () => {
 
     const handleDelete = async (markId) => {
         if (!window.confirm('Are you sure you want to delete this mark entry?')) return;
-        
+
         try {
             await ApiService.delete(`/marks/${markId}`, token);
-            fetchMarksData();
+            loadData();
         } catch (error) {
             console.error('Failed to delete marks:', error);
         }
@@ -128,7 +154,7 @@ const TeacherInternalMarks = () => {
             const matchesSubject = !filters.subject || mark.subject === filters.subject;
             const matchesExamType = !filters.examType || mark.examType === filters.examType;
             const matchesSemester = !filters.semester || mark.semester === filters.semester;
-            
+
             return matchesStudent && matchesSubject && matchesExamType && matchesSemester;
         });
     };
@@ -136,11 +162,11 @@ const TeacherInternalMarks = () => {
     const getOverallStats = () => {
         const filtered = getFilteredMarks();
         const totalStudents = new Set(filtered.map(m => m.student?._id)).size;
-        const averageMarks = filtered.length > 0 
+        const averageMarks = filtered.length > 0
             ? Math.round(filtered.reduce((sum, m) => sum + (m.marksObtained / m.maxMarks * 100), 0) / filtered.length)
             : 0;
         const excellentCount = filtered.filter(m => (m.marksObtained / m.maxMarks * 100) >= 75).length;
-        
+
         return { totalStudents, averageMarks, excellentCount };
     };
 
@@ -396,13 +422,26 @@ const TeacherInternalMarks = () => {
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">Subject</label>
-                                    <input
-                                        type="text"
+                                    <select
                                         value={formData.subject}
                                         onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
                                         className="w-full px-3 py-2 border border-gray-300 rounded-lg"
                                         required
-                                    />
+                                    >
+                                        <option value="">Select Subject</option>
+                                        {user?.subjects && user.subjects.length > 0 ? (
+                                            user.subjects.map((sub, idx) => {
+                                                // Handle both populated objects and plain IDs that can map to the subjects list
+                                                const subjectName = typeof sub === 'object' && sub.name ? sub.name :
+                                                    (subjects.find(s => s._id === (sub._id || sub))?.name || `Subject ${idx + 1}`);
+                                                return <option key={sub._id || sub} value={subjectName}>{subjectName}</option>;
+                                            })
+                                        ) : (
+                                            subjects.map(subject => (
+                                                <option key={subject._id} value={subject.name}>{subject.name}</option>
+                                            ))
+                                        )}
+                                    </select>
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">Exam Type</label>

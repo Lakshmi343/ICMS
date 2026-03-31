@@ -17,8 +17,17 @@ const StudentInternalMarks = () => {
     const fetchMarksData = async () => {
         try {
             setLoading(true);
-            const response = await ApiService.get(`/marks/student/${user._id}`, token);
-            setMarksData(response.data || []);
+            // Fetch marks from exam results (teacher-entered marks)
+            const examMarksResponse = await ApiService.get(`/marks/student/${user._id}/exam-marks`, token);
+            const examMarks = examMarksResponse.data || [];
+            
+            // Also fetch traditional marks if any exist
+            const traditionalMarksResponse = await ApiService.get(`/marks/student/${user._id}`, token);
+            const traditionalMarks = traditionalMarksResponse.data || [];
+            
+            // Combine both sources, with exam marks taking precedence
+            const allMarks = [...examMarks, ...traditionalMarks];
+            setMarksData(allMarks);
         } catch (error) {
             console.error('Failed to fetch marks data:', error);
         } finally {
@@ -270,6 +279,8 @@ const StudentInternalMarks = () => {
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Max Marks</th>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Percentage</th>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Grade</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Remarks</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-200">
@@ -303,6 +314,18 @@ const StudentInternalMarks = () => {
                                             <span className={`px-2 py-1 rounded-full text-xs font-bold ${grade.bg} ${grade.color}`}>
                                                 {grade.grade}
                                             </span>
+                                        </td>
+                                        <td className="px-6 py-4 text-sm">
+                                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                                                mark.status === 'Present' ? 'bg-green-100 text-green-800' :
+                                                mark.status === 'Absent' ? 'bg-red-100 text-red-800' :
+                                                'bg-gray-100 text-gray-800'
+                                            }`}>
+                                                {mark.status || 'Present'}
+                                            </span>
+                                        </td>
+                                        <td className="px-6 py-4 text-sm text-gray-600">
+                                            {mark.remarks || '-'}
                                         </td>
                                     </tr>
                                 );

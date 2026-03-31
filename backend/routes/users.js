@@ -20,8 +20,8 @@ const {
 const router = express.Router();
 
 router.get('/all', getAllUsersPublic);
-router.get('/', [authMiddleware, adminMiddleware], getUsers);
-router.get('/role/:role', [authMiddleware, authorizeRoles('SuperAdmin', 'Accounts')], getUsersByRole);
+router.get('/', authMiddleware, authorizeRoles('SuperAdmin', 'Accounts', 'HOD', 'Principal', 'Teacher'), getUsers);
+router.get('/role/:role', authMiddleware, authorizeRoles('SuperAdmin', 'Accounts', 'HOD', 'Principal', 'Teacher'), getUsersByRole);
 
 // Student Profile Routes
 router.post('/update-profile', authMiddleware, studentDocUpload.fields([

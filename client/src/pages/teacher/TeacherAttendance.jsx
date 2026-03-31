@@ -88,22 +88,35 @@ const TeacherAttendance = () => {
         }
     };
 
+    const formatDateKey = (date) => {
+        if (!date) return '';
+        const d = new Date(date);
+        const year = d.getFullYear();
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    };
+
     const fetchStudents = async () => {
         try {
+            if (!selectedSubject) return;
             setLoading(true);
-            const deptId = user?.department?._id || user?.department;
+
             const sub = subjects.find(s => s._id === selectedSubject);
+            const deptId = sub?.department?._id || sub?.department || user?.department?._id || user?.department;
+            const courseId = sub?.course?._id || sub?.course || '';
+            const yearVal = selectedYear || sub?.year || '';
+            const semVal = selectedSemester || sub?.semester || '';
 
             // Fetch students filtered by the selected criteria
-            const query = new URLSearchParams({
-                department: deptId,
-                course: sub?.course?._id || sub?.course || '',
-                year: selectedYear || sub?.year || '',
-                semester: selectedSemester || sub?.semester || '',
-                role: 'Student'
-            }).toString();
+            const query = new URLSearchParams();
+            if (deptId) query.append('department', deptId);
+            if (courseId) query.append('course', courseId);
+            if (yearVal) query.append('year', yearVal);
+            if (semVal) query.append('semester', semVal);
+            query.append('role', 'Student');
 
-            const res = await ApiService.get(`/attendance/department-students?${query}`, token);
+            const res = await ApiService.get(`/attendance/department-students?${query.toString()}`, token);
             setStudents(res.data || []);
         } catch (error) {
             console.error('Failed to fetch students:', error);
@@ -128,7 +141,7 @@ const TeacherAttendance = () => {
 
             const map = {};
             (res.data || []).forEach(record => {
-                const dateKey = new Date(record.date).toISOString().split('T')[0];
+                const dateKey = formatDateKey(record.date);
                 if (!map[dateKey]) map[dateKey] = {};
                 if (!map[dateKey][record.period]) map[dateKey][record.period] = {};
 
@@ -192,7 +205,7 @@ const TeacherAttendance = () => {
             return;
         }
 
-        const dateKey = markingDate.toISOString().split('T')[0];
+        const dateKey = formatDateKey(markingDate);
         const sub = subjects.find(s => s._id === selectedSubject);
 
         try {
@@ -230,7 +243,7 @@ const TeacherAttendance = () => {
         try {
             setLoading(true);
             const sub = subjects.find(s => s._id === selectedSubject);
-            const dateKey = markingDate.toISOString().split('T')[0];
+            const dateKey = formatDateKey(markingDate);
 
             await Promise.all(students.map(student =>
                 ApiService.post('/attendance/mark', {
@@ -436,19 +449,24 @@ const TeacherAttendance = () => {
                                 <div className="grid grid-cols-7 gap-6">
                                     {getDaysInMonth(currentDate).map((date, i) => {
                                         if (!date) return <div key={i} />;
-                                        const dateKey = date.toISOString().split('T')[0];
+                                        const dateKey = formatDateKey(date);
                                         const dateRecords = attendanceData[dateKey]?.[selectedPeriod];
                                         const markedCount = dateRecords ? Object.keys(dateRecords).length : 0;
                                         const isMarked = markedCount > 0;
                                         const isActive = markingDate?.toDateString() === date.toDateString();
-                                        const isToday = new Date().toDateString() === date.toDateString();
+                                        const now = new Date();
+                                        now.setHours(0, 0, 0, 0);
+                                        const isToday = now.toDateString() === date.toDateString();
+                                        const isFuture = date > now;
 
                                         return (
                                             <button
                                                 key={i}
-                                                onClick={() => setMarkingDate(date)}
-                                                className={`relative h-28 rounded-[32px] border-2 transition-all group overflow-hidden ${isMarked ? 'bg-emerald-50 border-emerald-100 hover:border-emerald-300' :
-                                                    'bg-slate-50 border-slate-50 hover:bg-white hover:border-slate-200'
+                                                onClick={() => !isFuture && setMarkingDate(date)}
+                                                disabled={isFuture}
+                                                className={`relative h-28 rounded-[32px] border-2 transition-all group overflow-hidden ${isFuture ? 'bg-slate-100 border-slate-100 opacity-50 cursor-not-allowed' :
+                                                    isMarked ? 'bg-emerald-50 border-emerald-100 hover:border-emerald-300' :
+                                                        'bg-slate-50 border-slate-50 hover:bg-white hover:border-slate-200'
                                                     } ${isActive ? 'ring-4 ring-primary-500/20 border-primary-500 bg-white' : ''}`}
                                             >
                                                 <span className={`absolute top-4 left-6 text-xl font-black ${isMarked ? 'text-emerald-700' : 'text-slate-800'}`}>
@@ -528,7 +546,7 @@ const TeacherAttendance = () => {
                                         </div>
                                     ) : (
                                         students.filter(s => s.name.toLowerCase().includes(searchTerm.toLowerCase())).map(student => {
-                                            const dateKey = markingDate.toISOString().split('T')[0];
+                                            const dateKey = formatDateKey(markingDate);
                                             const status = attendanceData[dateKey]?.[selectedPeriod]?.[student._id];
 
                                             return (
@@ -567,16 +585,16 @@ const TeacherAttendance = () => {
                                     <div className="flex justify-between items-center mb-1">
                                         <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Attendance Rate</span>
                                         <span className="text-lg font-black">{
-                                            markingDate && attendanceData[markingDate.toISOString().split('T')[0]] ?
-                                                Math.round((Object.values(attendanceData[markingDate.toISOString().split('T')[0]]?.[selectedPeriod] || {}).filter(s => s === 'Present').length / students.length) * 100 || 0) : 0
+                                            markingDate && attendanceData[formatDateKey(markingDate)] ?
+                                                Math.round((Object.values(attendanceData[formatDateKey(markingDate)]?.[selectedPeriod] || {}).filter(s => s === 'Present').length / students.length) * 100 || 0) : 0
                                         }%</span>
                                     </div>
                                     <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
                                         <div
                                             className="h-full bg-primary-500 transition-all duration-500"
                                             style={{
-                                                width: `${markingDate && attendanceData[markingDate.toISOString().split('T')[0]] ?
-                                                    Math.round((Object.values(attendanceData[markingDate.toISOString().split('T')[0]]?.[selectedPeriod] || {}).filter(s => s === 'Present').length / students.length) * 100 || 0) : 0}%`
+                                                width: `${markingDate && attendanceData[formatDateKey(markingDate)] ?
+                                                    Math.round((Object.values(attendanceData[formatDateKey(markingDate)]?.[selectedPeriod] || {}).filter(s => s === 'Present').length / students.length) * 100 || 0) : 0}%`
                                             }}
                                         />
                                     </div>

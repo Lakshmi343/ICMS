@@ -19,8 +19,12 @@ import {
     Calendar,
     FileText,
     Users,
-    Target
+    Target,
+    AlertCircle,
+    Clock,
+    Megaphone
 } from 'lucide-react';
+
 
 const StudentLayout = () => {
     const navigate = useNavigate();
@@ -36,6 +40,12 @@ const StudentLayout = () => {
             path: '/student/dashboard'
         },
         {
+            id: 'announcements',
+            label: 'Announcements',
+            icon: Megaphone,
+            path: '/student/announcements'
+        },
+        {
             id: 'attendance',
             label: 'Attendance Details',
             icon: Users,
@@ -46,6 +56,12 @@ const StudentLayout = () => {
             label: 'Internal Marks',
             icon: Target,
             path: '/student/internal-marks'
+        },
+        {
+            id: 'semester',
+            label: 'Semester Registration',
+            icon: BookOpen,
+            path: '/student/semester-registration'
         },
         {
             id: 'academic',
@@ -100,6 +116,12 @@ const StudentLayout = () => {
             label: 'Assignments',
             icon: FileText,
             path: '/student/assignments'
+        },
+        {
+            id: 'hod-tasks',
+            label: 'Official Tasks',
+            icon: Clock,
+            path: '/student/tasks'
         },
         {
             id: 'profile',
@@ -226,7 +248,26 @@ const StudentLayout = () => {
 
                 {/* Page Content */}
                 <main className="p-8 flex-1 overflow-x-hidden">
-                    <Outlet />
+                    {(user?.feeStatus === 'overdue' || user?.servicesRestricted) && [
+                        '/student/study-notes',
+                        '/student/assignments',
+                        '/student/academic-records',
+                        '/student/performance-tracking',
+                        '/student/exams',
+                        '/student/placement-services',
+                        '/student/internal-marks'
+                    ].some(p => location.pathname.startsWith(p)) ? (
+                        <div className="bg-red-50 text-red-700 p-8 rounded-xl border border-red-200 text-center shadow-sm max-w-2xl mx-auto mt-10">
+                            <AlertCircle className="w-16 h-16 mx-auto mb-4 text-red-500" />
+                            <h2 className="text-2xl font-bold mb-3">Payment Delayed</h2>
+                            <p className="mb-6 text-red-600">You will not be able to access features like downloading notes or assignments until the payment is completed.</p>
+                            <button onClick={() => navigate('/student/fee-management')} className="bg-red-600 text-white px-6 py-2 rounded-lg hover:bg-red-700 font-medium transition-colors shadow-sm">
+                                Pay Fees Now
+                            </button>
+                        </div>
+                    ) : (
+                        <Outlet />
+                    )}
                 </main>
             </div>
         </div>

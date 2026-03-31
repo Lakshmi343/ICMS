@@ -1,7 +1,8 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
     Users, UserCheck, UserX, Award,
-    TrendingUp, TrendingDown, BookOpen, Clock, Megaphone
+    TrendingUp, TrendingDown, BookOpen, Clock, Megaphone, Plus
 } from 'lucide-react';
 import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid,
@@ -30,7 +31,8 @@ const StatCard = ({ title, value, icon: Icon, trend, trendValue, color }) => (
 );
 
 const DashboardOverview = () => {
-    const { token } = useAuth();
+    const { token, user } = useAuth();
+    const navigate = useNavigate();
     const { stats, loading, error } = useDashboard(token);
     const { users, pagination, loading: usersLoading, fetchUsers } = useUsers(token);
 
@@ -190,6 +192,34 @@ const DashboardOverview = () => {
                     color="amber"
                 />
             </div>
+            
+            {/* Quick Actions for Accounts */}
+            {user?.role === 'Accounts' && (
+                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 mb-6">
+                    <div className="flex items-center justify-between mb-4">
+                        <h3 className="font-bold text-slate-800 flex items-center gap-2">
+                           <TrendingUp className="text-primary-600" size={20} />
+                           Accounts Quick Actions
+                        </h3>
+                    </div>
+                    <div className="flex flex-wrap gap-4">
+                        <button 
+                            onClick={() => navigate('/admin/fees?action=add-structure')}
+                            className="flex items-center gap-2 bg-blue-600 text-white px-5 py-2.5 rounded-xl font-bold hover:bg-blue-700 transition-all shadow-lg shadow-blue-200"
+                        >
+                            <Plus size={20} />
+                            Add Fee Structure
+                        </button>
+                        <button 
+                            onClick={() => navigate('/admin/fees?action=assign-fee')}
+                            className="flex items-center gap-2 bg-indigo-600 text-white px-5 py-2.5 rounded-xl font-bold hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200"
+                        >
+                            <Plus size={20} />
+                            Assign Fee to Student
+                        </button>
+                    </div>
+                </div>
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 {/* Role Distribution Chart */}
@@ -249,7 +279,7 @@ const DashboardOverview = () => {
                             Platform Announcements
                         </h2>
                         <button
-                            onClick={() => window.location.href = '/admin/announcements'}
+                            onClick={() => navigate('/admin/announcements')}
                             className="px-4 py-2 bg-orange-500 text-white text-xs font-semibold rounded-lg hover:bg-orange-600 transition-colors"
                         >
                             Manage Announcements
@@ -280,7 +310,7 @@ const DashboardOverview = () => {
                 <div className="flex justify-between items-center mb-6">
                     <h3 className="font-bold text-slate-800">All Users ({totalUsers})</h3>
                     <button
-                        onClick={() => window.location.href = '/admin/users'}
+                        onClick={() => navigate('/admin/users')}
                         className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
                     >
                         Manage Users

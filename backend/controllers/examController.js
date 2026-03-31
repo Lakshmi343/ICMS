@@ -133,8 +133,17 @@ const getExams = async (req, res) => {
         // Build filter
         const filter = {};
 
-        if (department) filter.department = department;
-        if (course) filter.course = course;
+        let deptId = department;
+        let courseId = course;
+
+        // If user is Teacher/HOD, override with their assigned department/course
+        if (req.user.role === 'Teacher' || req.user.role === 'HOD') {
+            deptId = typeof req.user.department === 'object' ? req.user.department?._id : req.user.department;
+            courseId = typeof req.user.course === 'object' ? req.user.course?._id : req.user.course;
+        }
+
+        if (deptId) filter.department = deptId;
+        if (courseId) filter.course = courseId;
         if (semester) {
             const semStr = semester.toString().replace('Semester ', '');
             filter.semester = { $in: [parseInt(semStr), semStr, `Semester ${semStr}`] };
@@ -535,6 +544,58 @@ const getExamStats = async (req, res) => {
     }
 };
 
+// @desc    Get student's exam marks from exam results
+// @route   GET /api/marks/student/:studentId/exam-marks
+// @access  Private
+const getStudentExamMarks = async (req, res) => {
+    try {
+        const studentId = req.params.studentId || req.user._id;
+        
+        // Find all exams where the student has results
+        const exams = await Exam.find({
+            'results.student': studentId,
+            isActive: true
+        })
+        .populate('department', 'name')
+        .populate('course', 'name')
+        .populate('results.student', 'name email')
+        .sort({ examDate: -1 });
+
+        // Transform the data to match the expected format for StudentInternalMarks component
+        const marksData = [];
+        
+        exams.forEach(exam => {
+            const studentResult = exam.results.find(r => r.student._id.toString() === studentId);
+            
+            if (studentResult && studentResult.marksObtained !== undefined) {
+                marksData.push({
+                    _id: exam._id,
+                    subject: exam.title, // Use exam title as subject
+                    examType: exam.examType,
+                    semester: exam.semester.toString(),
+                    department: exam.department,
+                    marksObtained: studentResult.marksObtained,
+                    maxMarks: exam.maxMarks,
+                    date: exam.examDate,
+                    teacher: exam.createdBy,
+                    grade: studentResult.grade,
+                    status: studentResult.status,
+                    remarks: studentResult.remarks
+                });
+            }
+        });
+
+        res.json({ success: true, data: marksData });
+    } catch (error) {
+        console.error('Error fetching student exam marks:', error);
+        res.status(500).json({
+            success: false,
+            message: 'Server error',
+            error: error.message
+        });
+    }
+};
+
 module.exports = {
     createExam,
     getExams,
@@ -543,5 +604,6 @@ module.exports = {
     deleteExam,
     getStudentExams,
     addExamResults,
-    getExamStats
+    getExamStats,
+    getStudentExamMarks
 };

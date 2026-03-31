@@ -212,6 +212,12 @@ export const useFees = (token) => {
     }
   };
 
+  const payFeeOnline = async (data) => {
+    const response = await request(ApiService.payFeeOnline, token, data);
+    await fetchMyFees(); // Refresh after payment
+    return response;
+  };
+
   useEffect(() => {
     if (token) {
       fetchMyFees();
@@ -223,7 +229,8 @@ export const useFees = (token) => {
     error,
     feePayments,
     studentInfo,
-    fetchMyFees
+    fetchMyFees,
+    payFeeOnline
   };
 };
 

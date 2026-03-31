@@ -33,15 +33,37 @@ export default function TeacherAssignments() {
     const [selectedAssignment, setSelectedAssignment] = useState(null);
     const [gradingStudentId, setGradingStudentId] = useState(null);
     const [gradeData, setGradeData] = useState({ marksObtained: '', feedback: '' });
-    const [filters, setFilters] = useState({ department: '', course: '', year: '' });
+    const [filters, setFilters] = useState({ 
+        department: user?.department?._id || user?.department || '', 
+        course: user?.course?._id || user?.course || '', 
+        year: '' 
+    });
 
     const [form, setForm] = useState({
         title: '', description: '', subject: '',
         department: user?.department?._id || user?.department || '',
         course: user?.course?._id || user?.course || '',
         year: '1', semester: '1',
-        dueDate: '', maxMarks: '100'
+        dueDate: '', maxMarks: '100',
+        targetType: 'all', targetStudents: []
     });
+
+    const [classStudents, setClassStudents] = useState([]);
+
+    // Fetch students when specific target type is selected
+    useEffect(() => {
+        if (form.department && form.course && form.year && form.semester && form.targetType === 'specific') {
+            const params = new URLSearchParams({
+                department: form.department,
+                course: form.course,
+                year: form.year,
+                semester: form.semester
+            });
+            ApiService.get(`/teacher/class-students?${params.toString()}`, token)
+                .then(r => setClassStudents(r.data || []))
+                .catch(e => console.error('Failed to load class students', e));
+        }
+    }, [form.department, form.course, form.year, form.semester, form.targetType, token]);
 
     const showToast = (msg, type = 'success') => {
         setToast({ msg, type });
@@ -74,12 +96,30 @@ export default function TeacherAssignments() {
 
     const handleCreate = async (e) => {
         e.preventDefault();
+
+        if (form.targetType === 'specific' && form.targetStudents.length === 0) {
+            return showToast('Please select at least one student from the list.', 'error');
+        }
+
         try {
             setLoading(true);
-            await ApiService.createAssignment(token, form);
+            const payload = {
+                ...form,
+                targetStudents: form.targetType === 'all' ? [] : form.targetStudents
+            };
+            await ApiService.createAssignment(token, payload);
             showToast('Assignment created successfully!');
             setView('list');
             loadData();
+
+            // Reset form
+            setForm({
+                title: '', description: '', subject: '',
+                department: user?.department?._id || user?.department || '',
+                course: user?.course?._id || user?.course || '',
+                year: '1', semester: '1', dueDate: '', maxMarks: '100',
+                targetType: 'all', targetStudents: []
+            });
         } catch (e) {
             showToast(e.message, 'error');
         } finally {
@@ -121,6 +161,22 @@ export default function TeacherAssignments() {
             showToast('Marks saved successfully!');
         } catch (e) {
             showToast(e.message, 'error');
+        }
+    };
+
+    const handleManualSubmit = async (assignmentId, studentId, studentName) => {
+        if (!window.confirm(`Mark assignment as received for ${studentName}?`)) return;
+        try {
+            setLoading(true);
+            const res = await ApiService.teacherSubmitAssignmentForStudent(token, assignmentId, studentId, {
+                note: 'Manually recorded by teacher'
+            });
+            setSelectedAssignment(res.data);
+            showToast(`Recorded submission for ${studentName}`);
+        } catch (e) {
+            showToast(e.message, 'error');
+        } finally {
+            setLoading(false);
         }
     };
 
@@ -184,7 +240,8 @@ export default function TeacherAssignments() {
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1.5">Department *</label>
                                 <select required value={form.department} onChange={e => setForm({ ...form, department: e.target.value, course: '' })}
-                                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
+                                    disabled={((user?.role === 'Teacher' || user?.role === 'HOD') && !!user?.department)}
+                                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:ring-2 focus:ring-indigo-500 outline-none bg-white disabled:bg-gray-50 disabled:text-gray-500">
                                     <option value="">Select Department</option>
                                     {departments.map(d => <option key={d._id} value={d._id}>{d.name}</option>)}
                                 </select>
@@ -192,8 +249,8 @@ export default function TeacherAssignments() {
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1.5">Course *</label>
                                 <select required value={form.course} onChange={e => setForm({ ...form, course: e.target.value })}
-                                    disabled={!form.department}
-                                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:ring-2 focus:ring-indigo-500 outline-none bg-white disabled:bg-gray-50">
+                                    disabled={!form.department || ((user?.role === 'Teacher' || user?.role === 'HOD') && !!user?.course)}
+                                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:ring-2 focus:ring-indigo-500 outline-none bg-white disabled:bg-gray-50 disabled:text-gray-500">
                                     <option value="">Select Course</option>
                                     {courses.map(c => <option key={c._id} value={c._id}>{c.name} ({c.code})</option>)}
                                 </select>
@@ -215,6 +272,7 @@ export default function TeacherAssignments() {
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1.5">Due Date *</label>
                                 <input type="datetime-local" required value={form.dueDate} onChange={e => setForm({ ...form, dueDate: e.target.value })}
+                                    min={new Date().toISOString().split('T')[0] + 'T00:00'}
                                     className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:ring-2 focus:ring-indigo-500 outline-none" />
                             </div>
                             <div>
@@ -223,6 +281,48 @@ export default function TeacherAssignments() {
                                     className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:ring-2 focus:ring-indigo-500 outline-none" />
                             </div>
                         </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-5">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1.5">Assign To *</label>
+                                <select value={form.targetType} onChange={e => setForm({ ...form, targetType: e.target.value })}
+                                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
+                                    <option value="all">All Students in Class</option>
+                                    <option value="specific">Specific Students</option>
+                                </select>
+                            </div>
+                            {form.targetType === 'specific' && (
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1.5 flex justify-between">
+                                        <span>Select Students *</span>
+                                        <span className="text-xs text-indigo-600">{form.targetStudents.length} selected</span>
+                                    </label>
+                                    <div className="w-full h-40 overflow-y-auto px-4 py-2.5 rounded-xl border border-gray-200 bg-white shadow-inner">
+                                        {classStudents.map(student => (
+                                            <label key={student._id} className="flex items-center gap-3 mb-2 p-1.5 hover:bg-gray-50 rounded-lg cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={form.targetStudents.includes(student._id)}
+                                                    onChange={(e) => {
+                                                        const isChecked = e.target.checked;
+                                                        setForm(prev => ({
+                                                            ...prev,
+                                                            targetStudents: isChecked
+                                                                ? [...prev.targetStudents, student._id]
+                                                                : prev.targetStudents.filter(id => id !== student._id)
+                                                        }));
+                                                    }}
+                                                    className="w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 transition-colors"
+                                                />
+                                                <span className="text-sm font-medium text-gray-700">{student.name}</span>
+                                            </label>
+                                        ))}
+                                        {classStudents.length === 0 && <span className="text-sm text-gray-500 italic">No students found matching class criteria.</span>}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-1.5">Description</label>
                             <textarea rows={3} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })}
@@ -315,15 +415,25 @@ export default function TeacherAssignments() {
                                                         </button>
                                                     </div>
                                                 ) : (
-                                                    <button
-                                                        onClick={() => {
-                                                            setGradingStudentId(sub.student?._id);
-                                                            setGradeData({ marksObtained: sub.marksObtained ?? '', feedback: sub.feedback || '' });
-                                                        }}
-                                                        disabled={sub.status === 'Pending'}
-                                                        className="px-3 py-1.5 text-xs bg-indigo-50 text-indigo-700 rounded-lg hover:bg-indigo-100 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 ml-auto">
-                                                        <Edit2 size={12} /> Grade
-                                                    </button>
+                                                    <div className="flex gap-2 justify-end">
+                                                        {sub.status === 'Pending' && (
+                                                            <button
+                                                                onClick={() => handleManualSubmit(selectedAssignment._id, sub.student?._id, sub.student?.name)}
+                                                                className="px-3 py-1.5 text-xs bg-emerald-50 text-emerald-700 rounded-lg hover:bg-emerald-100 flex items-center gap-1"
+                                                            >
+                                                                <FileText size={12} /> Mark Received
+                                                            </button>
+                                                        )}
+                                                        <button
+                                                            onClick={() => {
+                                                                setGradingStudentId(sub.student?._id);
+                                                                setGradeData({ marksObtained: sub.marksObtained ?? '', feedback: sub.feedback || '' });
+                                                            }}
+                                                            disabled={sub.status === 'Pending'}
+                                                            className="px-3 py-1.5 text-xs bg-indigo-50 text-indigo-700 rounded-lg hover:bg-indigo-100 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1">
+                                                            <Edit2 size={12} /> Grade
+                                                        </button>
+                                                    </div>
                                                 )}
                                             </td>
                                         </tr>
@@ -342,7 +452,8 @@ export default function TeacherAssignments() {
                     <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4 flex flex-wrap gap-3 items-center">
                         <Filter size={16} className="text-gray-400" />
                         <select value={filters.department} onChange={e => setFilters({ ...filters, department: e.target.value })}
-                            className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:border-indigo-400">
+                            disabled={(user?.role === 'Teacher' || user?.role === 'HOD') && !!user?.department}
+                            className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:border-indigo-400 disabled:bg-gray-50 disabled:text-gray-500">
                             <option value="">All Departments</option>
                             {departments.map(d => <option key={d._id} value={d._id}>{d.name}</option>)}
                         </select>
@@ -390,23 +501,12 @@ export default function TeacherAssignments() {
                                             </div>
                                         </div>
 
-                                        <div className="flex flex-wrap gap-3 text-xs text-gray-500">
+                                        <div className="flex flex-wrap gap-3 text-xs text-gray-500 mb-3">
                                             <span className="flex items-center gap-1"><BookOpen size={12} />{a.course?.name}</span>
                                             <span className={`flex items-center gap-1 ${overdue ? 'text-red-500' : ''}`}>
                                                 <Calendar size={12} />
                                                 {overdue ? 'Overdue: ' : 'Due: '}{new Date(a.dueDate).toLocaleDateString()}
                                             </span>
-                                        </div>
-
-                                        <div>
-                                            <div className="flex justify-between items-center mb-1.5">
-                                                <span className="text-xs text-gray-500">Submission Rate</span>
-                                                <span className="text-xs font-bold text-indigo-600">{rate}%</span>
-                                            </div>
-                                            <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-                                                <div className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full transition-all duration-700"
-                                                    style={{ width: `${rate}%` }} />
-                                            </div>
                                         </div>
 
                                         <div className="flex justify-between items-center pt-1 border-t border-gray-50">

@@ -117,47 +117,46 @@ const getCoursePlans = async (req, res) => {
 
 // ===================== TIMETABLE CONTROLLERS =====================
 
-/**
- * @desc    Manage Timetable
- * @route   POST /api/teacher/timetable
- */
 const manageTimetable = async (req, res) => {
     try {
         const { department, course, year, semester, schedule, type = 'Regular' } = req.body;
+        const semesterStr = semester.toString().includes('Semester') ? semester : `Semester ${semester}`;
 
-        // Sanitize schedule: remove empty strings for ObjectId fields to prevent CastErrors
-        const sanitizedSchedule = schedule.map(item => {
-            const sanitized = {
+        // Remove existing periods for this board
+        await Timetable.deleteMany({
+            department,
+            course,
+            year: parseInt(year),
+            semester: semesterStr,
+            type
+        });
+
+        // Create new period documents
+        const timetableEntries = schedule.map(item => {
+            const entry = {
+                department,
+                course,
+                year: parseInt(year),
+                semester: semesterStr,
+                type,
                 day: item.day,
                 period: item.period,
                 startTime: item.startTime,
                 endTime: item.endTime,
-                room: item.room
-            };
-
-            if (item.subject && item.subject !== '') sanitized.subject = item.subject;
-            if (item.teacher && item.teacher !== '') sanitized.teacher = item.teacher;
-
-            return sanitized;
-        });
-
-        const timetable = await Timetable.findOneAndUpdate(
-            {
-                department,
-                course,
-                year: parseInt(year),
-                semester,
-                type
-            },
-            {
-                schedule: sanitizedSchedule,
+                room: item.room,
                 createdBy: req.user._id,
                 isActive: true
-            },
-            { upsert: true, new: true, runValidators: true }
-        );
+            };
 
-        res.json({ success: true, message: 'Timetable updated successfully', data: timetable });
+            if (item.subject && item.subject !== '') entry.subject = item.subject;
+            if (item.teacher && item.teacher !== '') entry.teacher = item.teacher;
+
+            return entry;
+        });
+
+        const savedTimetable = await Timetable.insertMany(timetableEntries);
+
+        res.json({ success: true, message: 'Timetable updated successfully', data: savedTimetable });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Server error', error: error.message });
     }
@@ -170,13 +169,54 @@ const manageTimetable = async (req, res) => {
 const getTimetable = async (req, res) => {
     try {
         const { department, course, year, semester, type = 'Regular' } = req.query;
-        const filter = { department, course, year: parseInt(year), semester, type, isActive: true };
+        const semesterStr = semester.toString().includes('Semester') ? semester : `Semester ${semester}`;
+        const filter = { department, course, year: parseInt(year), semester: semesterStr, type, isActive: true };
 
-        const timetable = await Timetable.findOne(filter)
-            .populate('schedule.subject', 'name code')
-            .populate('schedule.teacher', 'name');
+        const periods = await Timetable.find(filter)
+            .populate('subject', 'name code')
+            .populate('teacher', 'name');
 
-        res.json({ success: true, data: timetable });
+        res.json({ success: true, data: { schedule: periods } });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Server error', error: error.message });
+    }
+};
+
+/**
+ * @desc    Get Personal Timetable for Logged In Teacher
+ * @route   GET /api/teacher/my-timetable
+ */
+const getMyTimetable = async (req, res) => {
+    try {
+        const teacherId = req.user._id;
+
+        // Find all active periods where this teacher is assigned
+        const mySchedule = await Timetable.find({
+            isActive: true,
+            teacher: teacherId
+        })
+            .populate('department', 'name')
+            .populate('course', 'name code')
+            .populate('subject', 'name code');
+
+        // Refactor response to include classInfo for backward compatibility with frontend
+        const formattedSchedule = mySchedule.map(doc => ({
+            ...doc.toObject(),
+            classInfo: {
+                department: doc.department,
+                course: doc.course,
+                year: doc.year,
+            }
+        }));
+
+        // Sort classes by day and period
+        const dayOrder = { 'Monday': 1, 'Tuesday': 2, 'Wednesday': 3, 'Thursday': 4, 'Friday': 5 };
+        formattedSchedule.sort((a, b) => {
+            if (dayOrder[a.day] !== dayOrder[b.day]) return dayOrder[a.day] - dayOrder[b.day];
+            return a.period - b.period;
+        });
+
+        res.json({ success: true, data: formattedSchedule });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Server error', error: error.message });
     }
@@ -295,6 +335,7 @@ module.exports = {
     getCoursePlans,
     manageTimetable,
     getTimetable,
+    getMyTimetable,
     getStudentDueList,
     getProgressReport,
     getTeacherFeedback
